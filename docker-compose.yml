@@ -58,7 +58,7 @@ services:
       app:
       proxy:
         aliases:
-          - blizu-web
+          - blizu-test-web
     expose:
       - "8080"
     cap_drop:
