@@ -73,7 +73,8 @@ services:
 
 volumes:
   blizu_data:
-    name: blizu_data
+    # Isolated test data; never attach the existing production volume.
+    name: blizu_test_data
 
 networks:
   app:
@@ -82,5 +83,5 @@ networks:
     external: true
     name: ${PROXY_NETWORK:-proxy}
   inference:
-    external: true
-    name: blizu_llm
+    # Managed by Compose; no pre-created LLM network is required.
+    name: blizu_inference
