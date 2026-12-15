@@ -64,6 +64,8 @@ export function ProfileEditor({ user }: { user: User }) {
 
 function LinkedAccounts() {
   const tr = useUiText();
+  const toast = useToast();
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const providers = useQuery({
     queryKey: ["auth-providers"],
     queryFn: () => api<{
@@ -87,9 +89,26 @@ function LinkedAccounts() {
       {active.includes("google") ? (
         <span>{tr("Google подключён")}</span>
       ) : providers.data.google ? (
-        <a className="button secondary" href="/api/auth/google/link">
-          {tr("Привязать Google")}
-        </a>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={linkingGoogle}
+          onClick={async () => {
+            setLinkingGoogle(true);
+            try {
+              const result = await api<{ url: string }>("/auth/google/link", {
+                method: "POST",
+                body: json({}),
+              });
+              window.location.assign(result.url);
+            } catch (error) {
+              toast((error as Error).message, "error");
+              setLinkingGoogle(false);
+            }
+          }}
+        >
+          {linkingGoogle ? tr("Подключаем…") : tr("Привязать Google")}
+        </button>
       ) : null}
       {active.includes("telegram") ? (
         <span>{tr("Telegram подключён")}</span>
