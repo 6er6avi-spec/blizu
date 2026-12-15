@@ -21,8 +21,8 @@ jobs:
     steps:
       - name: Configure SSH
         env:
-          BLIZU_TEST_SSH_KEY_B64: \${{ secrets.BLIZU_TEST_SSH_KEY_B64 }}
-          BLIZU_TEST_KNOWN_HOSTS: \${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
+          BLIZU_TEST_SSH_KEY_B64: ${{ secrets.BLIZU_TEST_SSH_KEY_B64 }}
+          BLIZU_TEST_KNOWN_HOSTS: ${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
         run: |
           set -eu
           install -m 700 -d "$HOME/.ssh"
@@ -34,8 +34,8 @@ jobs:
 
       - name: Deploy approved Test branch
         env:
-          BLIZU_TEST_HOST: \${{ secrets.BLIZU_TEST_HOST }}
-          BLIZU_TEST_USER: \${{ secrets.BLIZU_TEST_USER }}
+          BLIZU_TEST_HOST: ${{ secrets.BLIZU_TEST_HOST }}
+          BLIZU_TEST_USER: ${{ secrets.BLIZU_TEST_USER }}
         run: |
           set -eu
           test -n "$BLIZU_TEST_HOST"
