@@ -6,6 +6,7 @@ import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { ErrorState, Field, FormError, Loading } from "./ui";
+import { TelegramLoginWidget } from "../forms";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
@@ -44,7 +45,8 @@ export function ProfileEditor({ user }: { user: User }) {
             </span>
             <strong>{user.email}</strong>
           </div>
-          <Field label={tr("Язык на этом устройстве")}>
+          <LinkedAccounts />
+                    <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as Language)}
@@ -56,6 +58,44 @@ export function ProfileEditor({ user }: { user: User }) {
           </Field>
         </div>
       </section>
+    </div>
+  );
+}
+
+function LinkedAccounts() {
+  const tr = useUiText();
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
+  const linked = useQuery({
+    queryKey: ["auth-identities"],
+    queryFn: () => api<{ providers: string[] }>("/auth/identities"),
+    retry: false,
+  });
+  const active = linked.data?.providers ?? [];
+  if (!providers.data) return null;
+  return (
+    <div className="profile-linked-auth">
+      <strong>{tr("Способы входа")}</strong>
+      {active.includes("google") ? (
+        <span>{tr("Google подключён")}</span>
+      ) : providers.data.google ? (
+        <a className="button secondary" href="/api/auth/google/link">
+          {tr("Привязать Google")}
+        </a>
+      ) : null}
+      {active.includes("telegram") ? (
+        <span>{tr("Telegram подключён")}</span>
+      ) : providers.data.telegram && providers.data.telegramBotUsername ? (
+        <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+      ) : null}
     </div>
   );
 }
