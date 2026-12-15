@@ -822,6 +822,12 @@ export function createApp(options: AppOptions = {}) {
     const input = z.object({
       email: z.email().max(254).transform((value) => value.toLowerCase()),
     }).parse(req.body);
+    const previous = store.get<{ createdAt: string }>(
+      "SELECT createdAt FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (previous && Date.now() - Date.parse(previous.createdAt) < 60_000)
+      throw new HttpError(429, "Подождите минуту перед повторной отправкой кода.");
     const code = String(randomInt(100000, 1000000));
     const codeHash = createHmac("sha256", emailCodePepper)
       .update(`${input.email}:${code}`)
