@@ -146,6 +146,8 @@ export type AppOptions = {
   staleHours?: number;
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
+  requireCharter?: boolean;
+  charterVersion?: string;
 };
 
 export async function passwordHash(password: string) {
@@ -171,6 +173,8 @@ export function createApp(options: AppOptions = {}) {
   const demo = options.demo ?? false;
   const production = options.production ?? false;
   const deliveryEnabled = options.deliveryEnabled ?? false;
+  const requireCharter = options.requireCharter ?? false;
+  const charterVersion = options.charterVersion ?? "2026-12-15";
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -253,14 +257,28 @@ export function createApp(options: AppOptions = {}) {
           ...user,
           verified: Boolean(user.verified),
           isOperator: Boolean(user.isOperator),
+          charterAccepted: hasAcceptedCharter(user.id),
         };
     }
     next();
   });
-  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+  const requireAuthenticated = (req: AuthRequest, _res: Response, next: NextFunction) =>
     req.user
       ? next()
       : next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+  const hasAcceptedCharter = (userId: string) =>
+    !requireCharter ||
+    !!store.get(
+      "SELECT userId FROM charter_acceptances WHERE userId=? AND version=?",
+      userId,
+      charterVersion,
+    );
+  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : next();
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
@@ -309,6 +327,7 @@ export function createApp(options: AppOptions = {}) {
       ...user,
       verified: Boolean(user.verified),
       isOperator: Boolean(user.isOperator),
+      charterAccepted: hasAcceptedCharter(userId),
     };
   }
   function accessibleOrder(id: string, user: User): Order {
@@ -405,6 +424,32 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/auth/me", (req: AuthRequest, res) =>
     res.json({ user: req.user ?? null }),
   );
+  app.get("/api/auth/charter", (_req, res) =>
+    res.json({
+      version: charterVersion,
+      title: "Правила использования Blizu",
+      summary: [
+        "Blizu помогает пользователям находить местные товары и услуги и связываться друг с другом.",
+        "Пользователи самостоятельно проверяют исполнителей, согласуют условия и отвечают за свои договорённости.",
+        "Оплата и возвраты происходят напрямую между сторонами; Blizu не принимает и не переводит деньги.",
+        "Нельзя размещать незаконный, вводящий в заблуждение или нарушающий права других людей контент.",
+        "Команда Blizu может ограничивать доступ и скрывать материалы при нарушении правил.",
+      ],
+      notice: "Это краткое описание для тестирования механизма согласия, а не утверждённый юридический документ. Полный текст правил и политики конфиденциальности необходимо согласовать до Production.",
+    }),
+  );
+  app.post("/api/auth/charter/accept", requireAuthenticated, (req: AuthRequest, res) => {
+    const input = z.object({ version: z.string().min(1).max(40) }).parse(req.body);
+    if (input.version !== charterVersion)
+      throw new HttpError(409, "Версия правил изменилась. Обновите страницу и повторите попытку.");
+    store.run(
+      "INSERT OR IGNORE INTO charter_acceptances (userId,version,acceptedAt) VALUES (?,?,?)",
+      req.user!.id,
+      charterVersion,
+      now(),
+    );
+    res.json({ ok: true, version: charterVersion, accepted: true });
+  });
   const profileDetails = (userId: string) =>
     store.get<ProfileDetails>(
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
