@@ -21,7 +21,8 @@
     "operator:grant": "tsx --env-file-if-exists=.env server/operator-account.ts grant",
     "operator:revoke": "tsx --env-file-if-exists=.env server/operator-account.ts revoke",
     "import:telegram": "tsx server/import-telegram.ts",
-    "check:webview": "node scripts/check-webview.mjs"
+    "check:webview": "node scripts/check-webview.mjs",
+    "make:icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "@orama/stemmers": "3.1.18",
