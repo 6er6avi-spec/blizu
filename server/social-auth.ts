@@ -103,6 +103,7 @@ export async function verifyGoogleIdToken(
     !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss ?? "") ||
     !audiences.includes(audience) ||
     (audiences.length > 1 && claims.azp !== audience) ||
+    (claims.azp !== undefined && claims.azp !== audience) ||
     !Number.isFinite(claims.exp) ||
     Number(claims.exp) <= now ||
     !Number.isFinite(claims.iat) ||
