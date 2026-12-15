@@ -386,6 +386,7 @@ export function CharterConsent() {
   const tr = useUiText();
   const auth = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const [accepted, setAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -399,6 +400,18 @@ export function CharterConsent() {
     }>("/auth/charter"),
     retry: false,
   });
+  async function decline() {
+    if (pending) return;
+    setPending(true);
+    try {
+      await auth.logout();
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
   async function submit() {
     if (!charter.data || !accepted || pending) return;
     setPending(true);
@@ -417,7 +430,7 @@ export function CharterConsent() {
     }
   }
   return (
-    <Modal title={tr("Правила использования Blizu")} onClose={() => {}} className="charter-modal">
+    <Modal title={tr("Правила использования Blizu")} onClose={() => void decline()} className="charter-modal">
       <div className="form-stack">
         <p className="modal-description">
           {tr("Перед использованием аккаунта ознакомьтесь с основными правилами и подтвердите согласие.")}
@@ -444,6 +457,9 @@ export function CharterConsent() {
           </>
         )}
         <FormError message={error} />
+        <button type="button" className="button secondary full" disabled={pending} onClick={() => void decline()}>
+          {tr("Не принимаю и выйти")}
+        </button>
         <button className="button primary full" disabled={!charter.data || !accepted || pending} onClick={() => void submit()}>
           {pending ? tr("Сохраняем…") : tr("Принять и продолжить")}
           <ArrowRight size={17} />
