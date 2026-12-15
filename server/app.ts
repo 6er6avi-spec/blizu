@@ -487,7 +487,7 @@ export function createApp(options: AppOptions = {}) {
     );
     return state;
   }
-  app.get("/api/auth/telegram/prepare", (req: AuthRequest, res) => {
+  app.get("/api/auth/telegram/prepare", authLimiter, (req: AuthRequest, res) => {
     if (!telegramBotToken || !telegramBotUsername)
       throw new HttpError(404, "Вход через Telegram пока не настроен.");
     if (req.user && !hasAcceptedCharter(req.user.id))
@@ -614,8 +614,8 @@ export function createApp(options: AppOptions = {}) {
     });
     res.redirect(googleAuthorizeUrl(state, nonce, verifier));
   }
-  app.get("/api/auth/google/start", (_req, res) => beginGoogleLogin(res));
-  app.get("/api/auth/google/link", requireUser, (req: AuthRequest, res) =>
+  app.get("/api/auth/google/start", authLimiter, (_req, res) => beginGoogleLogin(res));
+  app.get("/api/auth/google/link", authLimiter, requireUser, (req: AuthRequest, res) =>
     beginGoogleLogin(res, req.user!.id),
   );
   app.get("/api/auth/google/callback", async (req: AuthRequest, res) => {
