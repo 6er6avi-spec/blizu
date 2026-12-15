@@ -20,6 +20,7 @@ import "./assistant.css";
 import "./desktop-marketplace.css";
 import "./category-tiles.css";
 import { MarketProvider } from "./market-state";
+import { registerServiceWorker } from "./pwa";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 30000, retry: 1, refetchOnWindowFocus: false },
@@ -42,3 +43,4 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </React.StrictMode>,
 );
+registerServiceWorker();
