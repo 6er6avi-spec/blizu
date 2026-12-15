@@ -48,6 +48,10 @@ export function AuthModal({
   const tr = useUiText();
   const { language } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [emailCodeMode, setEmailCodeMode] = useState(false);
+  const [emailForCode, setEmailForCode] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const auth = useAuth();
@@ -86,7 +90,7 @@ export function AuthModal({
           ? tr("Ваши заказы, любимые мастера и полезные находки — здесь.")
           : tr("Присоединяйтесь к своим людям в Черногории.")}
       </p>
-      <div className="segmented">
+      {!emailCodeMode && <div className="segmented">
         <button
           className={mode === "login" ? "active" : ""}
           aria-pressed={mode === "login"}
@@ -108,6 +112,122 @@ export function AuthModal({
           {tr("Создать аккаунт")}
         </button>
       </div>
+      </div>}
+      {emailCodeMode ? (
+        <form
+          className="form-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setError("");
+            setPending(true);
+            try {
+              await auth.emailCodeLogin(emailForCode, emailCode);
+              onSuccess();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <Field label="Email">
+            <input
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              value={emailForCode}
+              onChange={(event) => setEmailForCode(event.target.value)}
+              placeholder="you@example.com"
+            />
+          </Field>
+          {codeSent && (
+            <Field label={tr("Код из письма")}>
+              <input
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                minLength={6}
+                maxLength={6}
+                value={emailCode}
+                onChange={(event) => setEmailCode(event.target.value.replace(/\\D/g, "").slice(0, 6))}
+                placeholder="000000"
+              />
+            </Field>
+          )}
+          <FormError message={error} />
+          {!codeSent ? (
+            <button
+              type="button"
+              className="button primary full"
+              disabled={pending || !emailForCode}
+              onClick={async () => {
+                setPending(true);
+                setError("");
+                try {
+                  await api("/auth/email/start", {
+                    method: "POST",
+                    body: json({ email: emailForCode }),
+                  });
+                  setCodeSent(true);
+                  toast(tr("Если адрес доступен, код отправлен на почту."));
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              {pending ? tr("Отправляем…") : tr("Получить код")}
+              <ArrowRight size={17} />
+            </button>
+          ) : (
+            <>
+              <button className="button primary full" disabled={pending || emailCode.length !== 6}>
+                {pending ? tr("Проверяем…") : tr("Войти по коду")}
+                <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={pending}
+                onClick={async () => {
+                  setPending(true);
+                  setError("");
+                  try {
+                    await api("/auth/email/start", {
+                      method: "POST",
+                      body: json({ email: emailForCode }),
+                    });
+                    setEmailCode("");
+                    toast(tr("Если адрес доступен, новый код отправлен."));
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                {tr("Отправить код ещё раз")}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="button secondary full"
+            disabled={pending}
+            onClick={() => {
+              setEmailCodeMode(false);
+              setCodeSent(false);
+              setEmailCode("");
+              setError("");
+            }}
+          >
+            {tr("Назад ко входу с паролем")}
+          </button>
+        </form>
+      ) : (
       <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
@@ -185,7 +305,20 @@ export function AuthModal({
           <ArrowRight size={17} />
         </button>
       </form>
-      {demo && (
+      )}
+      {!emailCodeMode && mode === "login" && (
+        <button
+          type="button"
+          className="button secondary full"
+          onClick={() => {
+            setEmailCodeMode(true);
+            setError("");
+          }}
+        >
+          {tr("Войти по коду из письма")}
+        </button>
+      )}
+      {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
           <div>
