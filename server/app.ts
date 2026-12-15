@@ -49,6 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
+import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 
 const scryptAsync = promisify(scrypt);
@@ -152,6 +153,11 @@ export type AppOptions = {
   charterVersion?: string;
   emailCodePepper?: string;
   sendEmailCode?: (email: string, code: string) => Promise<void>;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  googleRedirectUri?: string;
 };
 
 export async function passwordHash(password: string) {
@@ -181,6 +187,12 @@ export function createApp(options: AppOptions = {}) {
   const charterVersion = options.charterVersion ?? "2026-12-15";
   const emailCodePepper = options.emailCodePepper ?? "";
   const sendEmailCode = options.sendEmailCode;
+  const telegramBotToken = options.telegramBotToken ?? "";
+  const telegramBotUsername = (options.telegramBotUsername ?? "").replace(/^@/, "");
+  const googleClientId = options.googleClientId ?? "";
+  const googleClientSecret = options.googleClientSecret ?? "";
+  const appOrigin = options.origin ?? "http://localhost:5173";
+  const googleRedirectUri = options.googleRedirectUri ?? (appOrigin + "/api/auth/google/callback");
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -445,6 +457,246 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/auth/me", (req: AuthRequest, res) =>
     res.json({ user: req.user ?? null }),
   );
+  app.get("/api/auth/providers", (_req, res) =>
+    res.json({
+      emailCode: Boolean(sendEmailCode && emailCodePepper),
+      telegram: Boolean(telegramBotToken && telegramBotUsername),
+      telegramBotUsername: telegramBotToken && telegramBotUsername ? telegramBotUsername : null,
+      google: Boolean(googleClientId && googleClientSecret),
+    }),
+  );
+  function createOAuthState(provider: "telegram" | "google", nonce: string, verifier: string, userId?: string) {
+    const state = randomBytes(32).toString("base64url");
+    store.run("DELETE FROM oauth_states WHERE expiresAt<?", now());
+    store.run(
+      "INSERT INTO oauth_states (stateHash,provider,nonce,verifier,userId,expiresAt,createdAt) VALUES (?,?,?,?,?,?,?)",
+      digest(state),
+      provider,
+      nonce,
+      verifier,
+      userId ?? null,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      now(),
+    );
+    return state;
+  }
+  app.get("/api/auth/telegram/prepare", (req: AuthRequest, res) => {
+    if (!telegramBotToken || !telegramBotUsername)
+      throw new HttpError(404, "Вход через Telegram пока не настроен.");
+    if (req.user && !hasAcceptedCharter(req.user.id))
+      throw new HttpError(428, "Сначала примите правила использования Blizu.");
+    const state = createOAuthState("telegram", "", "", req.user?.id);
+    res.cookie("blizu_telegram_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/telegram",
+    });
+    res.json({
+      botUsername: telegramBotUsername,
+      authUrl: appOrigin + "/api/auth/telegram/callback?state=" + encodeURIComponent(state),
+    });
+  });
+  app.get("/api/auth/telegram/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    const cookieState = req.cookies.blizu_telegram_state;
+    res.clearCookie("blizu_telegram_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/telegram",
+    });
+    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+      throw new HttpError(400, "Проверка входа Telegram не пройдена. Повторите попытку.");
+    const pending = store.get<{ provider: string; userId: string | null; expiresAt: string }>(
+      "SELECT provider,userId,expiresAt FROM oauth_states WHERE stateHash=?",
+      digest(state),
+    );
+    if (!pending || pending.provider !== "telegram" || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Telegram истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    let identity;
+    try {
+      identity = verifyTelegramLoginData(req.query as Record<string, unknown>, telegramBotToken);
+    } catch {
+      throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.");
+    }
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Telegram войдите в исходный аккаунт.");
+      if (linked && linked.userId !== pending.userId)
+        throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
+      store.run(
+        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+        identity.id,
+        pending.userId,
+        now(),
+      );
+      return res.redirect(appOrigin + "/?auth=linked");
+    }
+    if (linked) {
+      startSession(res, linked.userId);
+      return res.redirect(appOrigin);
+    }
+    const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
+    const existingEmail = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", email);
+    if (existingEmail)
+      throw new HttpError(409, "Не удалось создать аккаунт Telegram. Обратитесь в поддержку.");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name || "Пользователь Telegram",
+        email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+        identity.id,
+        id,
+        now(),
+      );
+    });
+    startSession(res, id);
+    res.redirect(appOrigin);
+  });
+  function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const params = new URLSearchParams({
+      client_id: googleClientId,
+      redirect_uri: googleRedirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
+  }
+  function beginGoogleLogin(res: Response, userId?: string) {
+    if (!googleClientId || !googleClientSecret)
+      throw new HttpError(404, "Вход через Google пока не настроен.");
+    const nonce = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const state = createOAuthState("google", nonce, verifier, userId);
+    res.cookie("blizu_google_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/google",
+    });
+    res.redirect(googleAuthorizeUrl(state, nonce, verifier));
+  }
+  app.get("/api/auth/google/start", (_req, res) => beginGoogleLogin(res));
+  app.get("/api/auth/google/link", requireUser, (req: AuthRequest, res) =>
+    beginGoogleLogin(res, req.user!.id),
+  );
+  app.get("/api/auth/google/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    const cookieState = req.cookies.blizu_google_state;
+    res.clearCookie("blizu_google_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/google",
+    });
+    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+      throw new HttpError(400, "Проверка входа Google не пройдена. Повторите попытку.");
+    const pending = store.get<{ nonce: string; verifier: string; userId: string | null; expiresAt: string }>(
+      "SELECT nonce,verifier,userId,expiresAt FROM oauth_states WHERE stateHash=? AND provider='google'",
+      digest(state),
+    );
+    if (!pending || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Google истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    if (req.query.error || typeof req.query.code !== "string")
+      throw new HttpError(401, "Вход через Google был отменён или не завершён.");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: googleClientId,
+        client_secret: googleClientSecret,
+        redirect_uri: googleRedirectUri,
+        grant_type: "authorization_code",
+        code_verifier: pending.verifier,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!tokenResponse.ok)
+      throw new HttpError(401, "Google не подтвердил вход. Повторите попытку.");
+    const tokenData = await tokenResponse.json() as { id_token?: string };
+    if (!tokenData.id_token)
+      throw new HttpError(401, "Google не вернул подтверждение личности.");
+    let identity;
+    try {
+      identity = await verifyGoogleIdToken(tokenData.id_token, googleClientId, pending.nonce);
+    } catch {
+      throw new HttpError(401, "Не удалось проверить данные аккаунта Google.");
+    }
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='google' AND providerUserId=?",
+      identity.sub,
+    );
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Google войдите в исходный аккаунт.");
+      if (linked && linked.userId !== pending.userId)
+        throw new HttpError(409, "Этот Google уже привязан к другому аккаунту.");
+      store.run(
+        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        pending.userId,
+        now(),
+      );
+      return res.redirect(appOrigin + "/?auth=linked");
+    }
+    if (linked) {
+      startSession(res, linked.userId);
+      return res.redirect(appOrigin);
+    }
+    if (store.get("SELECT id FROM users WHERE email=?", identity.email))
+      throw new HttpError(409, "Этот email уже зарегистрирован. Войдите прежним способом, затем привяжите Google из аккаунта.");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name,
+        identity.email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        id,
+        now(),
+      );
+    });
+    startSession(res, id);
+    res.redirect(appOrigin);
+  });
   app.get("/api/auth/charter", (_req, res) =>
     res.json({
       version: charterVersion,
