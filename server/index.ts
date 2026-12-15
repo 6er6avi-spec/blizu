@@ -35,6 +35,11 @@ const { app, store, checkStaleOrders } = createApp({
   charterVersion: process.env.CHARTER_VERSION ?? "2026-12-15",
   emailCodePepper: process.env.AUTH_CODE_PEPPER,
   sendEmailCode,
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
+  telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME,
+  googleClientId: process.env.GOOGLE_CLIENT_ID,
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI,
 });
 if (
   process.env.ADMIN_EMAIL &&
