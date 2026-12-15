@@ -381,7 +381,7 @@ export function AuthModal({
   );
 }
 
-function TelegramLoginWidget({ botUsername }: { botUsername: string }) {
+export function TelegramLoginWidget({ botUsername }: { botUsername: string }) {
   const tr = useUiText();
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
