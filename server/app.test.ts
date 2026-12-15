@@ -234,6 +234,48 @@ test("Telegram login creates a verified account and can link to an authenticated
   }
 });
 
+test("Google OAuth start creates a short-lived PKCE state and supports account linking", async () => {
+  const f = fixture(true, true, undefined, false, {
+    googleClientId: "test-google-client",
+    googleClientSecret: "test-google-secret",
+    googleRedirectUri: "https://blizu.test/api/auth/google/callback",
+    origin: "https://blizu.test",
+  });
+  try {
+    const guest = request.agent(f.app);
+    const providers = await guest.get("/api/auth/providers").expect(200);
+    assert.equal(providers.body.google, true);
+    const login = await guest.get("/api/auth/google/start").expect(302);
+    const loginUrl = new URL(login.headers.location);
+    const state = loginUrl.searchParams.get("state");
+    assert.ok(state);
+    assert.equal(loginUrl.searchParams.get("code_challenge_method"), "S256");
+    assert.ok(loginUrl.searchParams.get("code_challenge"));
+    const loginState = f.store.get<{ provider: string; userId: string | null; verifier: string }>(
+      "SELECT provider,userId,verifier FROM oauth_states WHERE stateHash=?",
+      createHash("sha256").update(state!).digest("hex"),
+    );
+    assert.equal(loginState?.provider, "google");
+    assert.equal(loginState?.userId, null);
+    assert.ok(loginState?.verifier);
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const link = await member.get("/api/auth/google/link").expect(302);
+    const linkState = new URL(link.headers.location).searchParams.get("state");
+    assert.ok(linkState);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM oauth_states WHERE stateHash=?",
+        createHash("sha256").update(linkState!).digest("hex"),
+      )?.userId,
+      "demo-customer",
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);
