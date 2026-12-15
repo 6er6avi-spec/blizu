@@ -6,7 +6,7 @@ import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { ErrorState, Field, FormError, Loading } from "./ui";
-import { TelegramLoginWidget } from "../forms";
+import { TelegramLoginWidget } from "./TelegramLoginWidget";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
