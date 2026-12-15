@@ -290,8 +290,8 @@ test("Google OAuth start creates a short-lived PKCE state and supports account l
 
     const member = request.agent(f.app);
     await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
-    const link = await member.post("/api/auth/google/link").send({}).expect(302);
-    const linkState = new URL(link.headers.location).searchParams.get("state");
+    const link = await member.post("/api/auth/google/link").send({}).expect(200);
+    const linkState = new URL(link.body.url).searchParams.get("state");
     assert.ok(linkState);
     assert.equal(
       f.store.get<{ userId: string }>(
