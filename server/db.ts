@@ -29,6 +29,24 @@ export class Store {
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS charter_acceptances (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId, version));
       CREATE TABLE IF NOT EXISTS email_login_codes (email TEXT PRIMARY KEY COLLATE NOCASE, codeHash TEXT NOT NULL, expiresAt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS auth_identities (
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        providerUserId TEXT NOT NULL,
+        userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        createdAt TEXT NOT NULL,
+        PRIMARY KEY(provider,providerUserId)
+      );
+      CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(userId);
+      CREATE TABLE IF NOT EXISTS oauth_states (
+        stateHash TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        nonce TEXT NOT NULL,
+        verifier TEXT NOT NULL,
+        userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL,
+        createdAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS oauth_states_expiry ON oauth_states(expiresAt);
       CREATE INDEX IF NOT EXISTS email_login_codes_expiry ON email_login_codes(expiresAt);
       CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
