@@ -665,6 +665,9 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(401, "Для привязки Google войдите в исходный аккаунт.");
       if (linked && linked.userId !== pending.userId)
         throw new HttpError(409, "Этот Google уже привязан к другому аккаунту.");
+      const emailOwner = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", identity.email);
+      if (emailOwner && emailOwner.id !== pending.userId)
+        throw new HttpError(409, "Этот Google email уже используется другим аккаунтом. Автоматическое объединение запрещено.");
       store.run(
         "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
         identity.sub,
