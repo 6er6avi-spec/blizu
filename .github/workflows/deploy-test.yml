@@ -1,0 +1,45 @@
+name: Deploy Blizu Test
+
+on:
+  push:
+    branches:
+      - Test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blizu-test-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to test VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure SSH
+        env:
+          BLIZU_TEST_SSH_KEY: ${{ secrets.BLIZU_TEST_SSH_KEY }}
+          BLIZU_TEST_KNOWN_HOSTS: ${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$BLIZU_TEST_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+
+      - name: Deploy approved Test branch
+        env:
+          BLIZU_TEST_HOST: ${{ secrets.BLIZU_TEST_HOST }}
+          BLIZU_TEST_USER: ${{ secrets.BLIZU_TEST_USER }}
+        run: |
+          set -eu
+          test -n "$BLIZU_TEST_HOST"
+          test -n "$BLIZU_TEST_USER"
+          ssh \
+            -i "$HOME/.ssh/id_ed25519" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$BLIZU_TEST_USER@$BLIZU_TEST_HOST" deploy
