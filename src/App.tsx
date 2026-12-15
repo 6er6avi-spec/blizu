@@ -41,6 +41,7 @@ import {
 } from "./components/ui";
 import {
   AuthModal,
+  CharterConsent,
   CreateModal,
   type CreateKind,
   type CreatePreset,
@@ -607,6 +608,7 @@ export default function App() {
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
       </footer>
+      {user && user.charterAccepted === false && <CharterConsent />}
       {authOpen && (
         <AuthModal
           demo={!!meta?.demo}
