@@ -46,7 +46,7 @@ export function ProfileEditor({ user }: { user: User }) {
             <strong>{user.email}</strong>
           </div>
           <LinkedAccounts />
-                    <Field label={tr("Язык на этом устройстве")}>
+          <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as Language)}
