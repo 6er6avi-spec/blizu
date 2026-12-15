@@ -257,6 +257,13 @@ export function createApp(options: AppOptions = {}) {
     }
     next();
   });
+  const hasAcceptedCharter = (userId: string) =>
+    !requireCharter ||
+    !!store.get(
+      "SELECT userId FROM charter_acceptances WHERE userId=? AND version=?",
+      userId,
+      charterVersion,
+    );
   app.use("/api", (req: AuthRequest, _res, next) => {
     const token = req.cookies.blizu_session;
     if (typeof token === "string") {
@@ -284,13 +291,6 @@ export function createApp(options: AppOptions = {}) {
     req.user
       ? next()
       : next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
-  const hasAcceptedCharter = (userId: string) =>
-    !requireCharter ||
-    !!store.get(
-      "SELECT userId FROM charter_acceptances WHERE userId=? AND version=?",
-      userId,
-      charterVersion,
-    );
   const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
     !req.user
       ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
