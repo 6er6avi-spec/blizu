@@ -387,6 +387,7 @@ export function CharterConsent() {
   const auth = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [accepted, setAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -422,6 +423,7 @@ export function CharterConsent() {
         body: json({ version: charter.data.version }),
       });
       await auth.refresh();
+      await qc.invalidateQueries();
       toast(tr("Правила приняты"), "success");
     } catch (e) {
       setError((e as Error).message);
