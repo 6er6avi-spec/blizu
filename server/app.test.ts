@@ -103,12 +103,39 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
 }
 test("charter acceptance is required before member API access and is versioned", async () => {
   const f = fixture(true, true, undefined, true);
+  f.store.run(
+    "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    "charter-private-request",
+    "demo-customer",
+    "Private request",
+    "This request is used to test consent-gated offers.",
+    "repair",
+    "Будва",
+    20,
+    "service",
+    "",
+    "",
+    "open",
+    new Date().toISOString(),
+  );
+  f.store.run(
+    "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
+    "charter-private-offer",
+    "charter-private-request",
+    "demo-provider",
+    15,
+    "Private offer message",
+    "Tomorrow",
+    new Date().toISOString(),
+  );
   try {
     const agent = request.agent(f.app);
     await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
     const me = await agent.get("/api/auth/me").expect(200);
     assert.equal(me.body.user.charterAccepted, false);
     await agent.get("/api/profile").expect(428);
+    const privateBefore = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.deepEqual(privateBefore.body.offers, []);
     const charter = await agent.get("/api/auth/charter").expect(200);
     assert.equal(typeof charter.body.version, "string");
     await agent.post("/api/auth/charter/accept")
@@ -132,6 +159,8 @@ test("charter acceptance is required before member API access and is versioned",
       true,
     );
     await agent.get("/api/profile").expect(200);
+    const privateAfter = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.equal(privateAfter.body.offers.length, 1);
   } finally {
     f.cleanup();
   }
