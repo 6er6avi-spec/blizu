@@ -15,6 +15,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to test VPS
+    environment: blizu-test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
