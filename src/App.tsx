@@ -193,6 +193,21 @@ export default function App() {
     setReport(null);
   }, [location.pathname]);
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const auth = params.get("auth");
+    const authError = params.get("auth_error");
+    if (!auth && !authError) return;
+    if (auth === "linked") toast(tr("Способ входа успешно подключён."), "success");
+    if (authError === "google_email_exists")
+      toast(tr("Этот Google email уже зарегистрирован. Войдите прежним способом и привяжите Google в профиле."), "error");
+    params.delete("auth");
+    params.delete("auth_error");
+    navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true },
+    );
+  }, [location.pathname, location.search]);
+  useEffect(() => {
     const close = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setUserMenu(false);
