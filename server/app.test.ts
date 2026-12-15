@@ -78,7 +78,7 @@ test("catalog filters are applied before pagination and include a stable total",
   }
 });
 
-function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"]) {
+function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"], requireCharter = false) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-test-"));
   const store = new Store(":memory:");
   const result = createApp({
@@ -86,6 +86,7 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     demo,
     deliveryEnabled,
     assistant,
+    requireCharter,
     dataDir: dir,
     origin: "https://blizu.test",
   });
@@ -98,6 +99,42 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+test("charter acceptance is required before member API access and is versioned", async () => {
+  const f = fixture(true, true, undefined, true);
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const me = await agent.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.charterAccepted, false);
+    await agent.get("/api/profile").expect(428);
+    const charter = await agent.get("/api/auth/charter").expect(200);
+    assert.equal(typeof charter.body.version, "string");
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: "outdated-version" }).expect(409);
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200, {
+        ok: true,
+        version: charter.body.version,
+        accepted: true,
+      });
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200);
+    assert.equal(
+      f.store.get<{ count: number }>(
+        "SELECT COUNT(*) count FROM charter_acceptances WHERE userId='demo-customer'",
+      )?.count,
+      1,
+    );
+    assert.equal(
+      (await agent.get("/api/auth/me").expect(200)).body.user.charterAccepted,
+      true,
+    );
+    await agent.get("/api/profile").expect(200);
+  } finally {
+    f.cleanup();
+  }
+});
+
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);
