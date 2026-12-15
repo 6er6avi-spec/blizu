@@ -674,14 +674,14 @@ export function createApp(options: AppOptions = {}) {
         pending.userId,
         now(),
       );
-      return res.redirect(appOrigin + "/?auth=linked");
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     if (linked) {
       startSession(res, linked.userId);
       return res.redirect(appOrigin);
     }
     if (store.get("SELECT id FROM users WHERE email=?", identity.email))
-      throw new HttpError(409, "Этот email уже зарегистрирован. Войдите прежним способом, затем привяжите Google из аккаунта.");
+      return res.redirect(appOrigin + "/?auth_error=google_email_exists");
     const id = randomUUID();
     const password = await passwordHash(randomBytes(32).toString("hex"));
     store.transaction(() => {
