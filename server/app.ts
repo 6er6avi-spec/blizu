@@ -1420,7 +1420,7 @@ export function createApp(options: AppOptions = {}) {
     res.status(201).json({ id });
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
-    const member = req.user && hasAcceptedCharter(member!.id) ? req.user : undefined;
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<ServiceRequest>(
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
