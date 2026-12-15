@@ -37,6 +37,7 @@ export class Store {
         PRIMARY KEY(provider,providerUserId)
       );
       CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(userId);
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_identities_user_provider ON auth_identities(userId,provider);
       CREATE TABLE IF NOT EXISTS oauth_states (
         stateHash TEXT PRIMARY KEY,
         provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
