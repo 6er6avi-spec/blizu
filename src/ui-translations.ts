@@ -4,6 +4,8 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Основная навигация|Main navigation|Glavna navigacija
 Заявки|Requests|Zahtjevi
 Избранное|Favorites|Omiljeno
+Убрали из избранного|Removed from favorites|Uklonjeno iz omiljenog
+Сохранено на этом устройстве|Saved on this device|Sačuvano na ovom uređaju
 Уведомления|Notifications|Obavještenja
 Меню аккаунта|Account menu|Meni naloga
 Оператор|Operator|Operater
