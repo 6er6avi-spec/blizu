@@ -24,6 +24,8 @@ const { app, store, checkStaleOrders } = createApp({
   staleHours,
   deliveryEnabled: process.env.ENABLE_DELIVERY === "true",
   assistant,
+  requireCharter: process.env.REQUIRE_CHARTER !== "false",
+  charterVersion: process.env.CHARTER_VERSION ?? "2026-12-15",
 });
 if (
   process.env.ADMIN_EMAIL &&
