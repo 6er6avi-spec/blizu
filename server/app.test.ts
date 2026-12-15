@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createHash, createHmac } from "node:crypto";
 import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
@@ -171,6 +172,63 @@ test("passwordless email code is hashed, expires and can only be used once", asy
     );
     await agent.post("/api/auth/email/verify")
       .send({ email, code: sent[1].code }).expect(401);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Telegram login creates a verified account and can link to an authenticated account", async () => {
+  const botToken = "123456:blizu-test-token";
+  const f = fixture(true, true, undefined, false, {
+    telegramBotToken: botToken,
+    telegramBotUsername: "blizu_test_bot",
+    origin: "https://blizu.test",
+  });
+  function signedPayload(id: string, state: string) {
+    const data: Record<string, string> = {
+      id,
+      first_name: "Telegram",
+      last_name: "Tester",
+      auth_date: String(Math.floor(Date.now() / 1000)),
+    };
+    const check = Object.entries(data)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value)
+      .join("\n");
+    const secret = createHash("sha256").update(botToken).digest();
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return { ...data, state, hash };
+  }
+  try {
+    const guest = request.agent(f.app);
+    const prepared = await guest.get("/api/auth/telegram/prepare").expect(200);
+    const state = new URL(prepared.body.authUrl).searchParams.get("state");
+    assert.ok(state);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", state!)).expect(302);
+    const me = await guest.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.name, "Telegram Tester");
+    assert.equal(me.body.user.verified, true);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='123456789'",
+      )?.userId,
+      me.body.user.id,
+    );
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const linkPrep = await member.get("/api/auth/telegram/prepare").expect(200);
+    const linkState = new URL(linkPrep.body.authUrl).searchParams.get("state");
+    assert.ok(linkState);
+    await member.get("/api/auth/telegram/callback")
+      .query(signedPayload("987654321", linkState!)).expect(302);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='987654321'",
+      )?.userId,
+      "demo-customer",
+    );
   } finally {
     f.cleanup();
   }
