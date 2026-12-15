@@ -21,14 +21,16 @@ jobs:
     steps:
       - name: Configure SSH
         env:
-          BLIZU_TEST_SSH_KEY: ${{ secrets.BLIZU_TEST_SSH_KEY }}
+          BLIZU_TEST_SSH_KEY_B64: ${{ secrets.BLIZU_TEST_SSH_KEY_B64 }}
           BLIZU_TEST_KNOWN_HOSTS: ${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
         run: |
           set -eu
           install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$BLIZU_TEST_SSH_KEY" > "$HOME/.ssh/id_ed25519"
-          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/id_ed25519" "$HOME/.ssh/known_hosts"
+          printf '%s' "$BLIZU_TEST_SSH_KEY_B64" | base64 --decode > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
+          printf '%s\\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Deploy approved Test branch
         env:
@@ -38,9 +40,9 @@ jobs:
           set -eu
           test -n "$BLIZU_TEST_HOST"
           test -n "$BLIZU_TEST_USER"
-          ssh \
-            -i "$HOME/.ssh/id_ed25519" \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
+          ssh \\
+            -i "$HOME/.ssh/id_ed25519" \\
+            -o IdentitiesOnly=yes \\
+            -o BatchMode=yes \\
+            -o StrictHostKeyChecking=yes \\
             "$BLIZU_TEST_USER@$BLIZU_TEST_HOST" deploy
