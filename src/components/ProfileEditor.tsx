@@ -82,7 +82,7 @@ function LinkedAccounts() {
     retry: false,
   });
   const active = linked.data?.providers ?? [];
-  if (!providers.data || linked.isPending) return null;
+  if (!providers.data || linked.isPending || (!providers.data.google && !providers.data.telegram)) return null;
   return (
     <div className="profile-linked-auth">
       <strong>{tr("Способы входа")}</strong>
