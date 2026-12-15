@@ -48,7 +48,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     // Страницы приложения (без расширения) отдают index.html — его и обновляем.
-    const isAppPage = !/\\.\\w+$/.test(url.pathname);
+    const isAppPage = !/\.\w+$/.test(url.pathname);
     event.respondWith(
       fetch(request)
         .then((response) => (isAppPage ? save(SHELL, response) : response))
