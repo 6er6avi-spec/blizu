@@ -78,7 +78,7 @@ test("catalog filters are applied before pagination and include a stable total",
   }
 });
 
-function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"], requireCharter = false) {
+function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"], requireCharter = false, extra: Partial<AppOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-test-"));
   const store = new Store(":memory:");
   const result = createApp({
@@ -87,6 +87,7 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     deliveryEnabled,
     assistant,
     requireCharter,
+    ...extra,
     dataDir: dir,
     origin: "https://blizu.test",
   });
@@ -130,6 +131,46 @@ test("charter acceptance is required before member API access and is versioned",
       true,
     );
     await agent.get("/api/profile").expect(200);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("passwordless email code is hashed, expires and can only be used once", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "new.user@example.com";
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].email, email);
+    assert.match(sent[0].code, /^\\d{6}$/);
+    const stored = f.store.get<{ codeHash: string }>(
+      "SELECT codeHash FROM email_login_codes WHERE email=?",
+      email,
+    );
+    assert.ok(stored);
+    assert.notEqual(stored.codeHash, sent[0].code);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: "000000" }).expect(401);
+    const verified = await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(200);
+    assert.equal(verified.body.user.email, email);
+    assert.equal(verified.body.user.verified, true);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(401);
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    f.store.run(
+      "UPDATE email_login_codes SET expiresAt=? WHERE email=?",
+      new Date(Date.now() - 1000).toISOString(),
+      email,
+    );
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[1].code }).expect(401);
   } finally {
     f.cleanup();
   }
