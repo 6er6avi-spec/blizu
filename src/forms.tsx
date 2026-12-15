@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -53,6 +53,16 @@ export function AuthModal({
   const [emailForCode, setEmailForCode] = useState("");
   const [emailCode, setEmailCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const auth = useAuth();
@@ -306,17 +316,29 @@ export function AuthModal({
         </button>
       </form>
       )}
-      {!emailCodeMode && mode === "login" && (
-        <button
-          type="button"
-          className="button secondary full"
-          onClick={() => {
-            setEmailCodeMode(true);
-            setError("");
-          }}
-        >
-          {tr("Войти по коду из письма")}
-        </button>
+      {!emailCodeMode && mode === "login" && providers.data && (
+        <div className="social-auth-options">
+          {providers.data.emailCode && (
+            <button
+              type="button"
+              className="button secondary full"
+              onClick={() => {
+                setEmailCodeMode(true);
+                setError("");
+              }}
+            >
+              {tr("Войти по коду из письма")}
+            </button>
+          )}
+          {providers.data.google && (
+            <a className="button secondary full" href="/api/auth/google/start">
+              {tr("Продолжить с Google")}
+            </a>
+          )}
+          {providers.data.telegram && providers.data.telegramBotUsername && (
+            <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+          )}
+        </div>
       )}
       {demo && !emailCodeMode && (
         <div className="demo-login">
@@ -356,6 +378,40 @@ export function AuthModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+function TelegramLoginWidget({ botUsername }: { botUsername: string }) {
+  const tr = useUiText();
+  const container = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    let script: HTMLScriptElement | null = null;
+    api<{ authUrl: string; botUsername: string }>("/auth/telegram/prepare")
+      .then((result) => {
+        if (!active || !container.current) return;
+        script = document.createElement("script");
+        script.async = true;
+        script.src = "https://telegram.org/js/telegram-widget.js?22";
+        script.setAttribute("data-telegram-login", botUsername || result.botUsername);
+        script.setAttribute("data-size", "large");
+        script.setAttribute("data-userpic", "false");
+        script.setAttribute("data-auth-url", result.authUrl);
+        script.setAttribute("data-request-access", "write");
+        container.current.replaceChildren(script);
+      })
+      .catch((e) => setError((e as Error).message));
+    return () => {
+      active = false;
+      script?.remove();
+    };
+  }, [botUsername]);
+  return (
+    <div className="telegram-login-widget">
+      <div ref={container} />
+      {error && <FormError message={tr(error)} />}
+    </div>
   );
 }
 
