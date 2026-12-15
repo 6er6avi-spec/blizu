@@ -9,7 +9,9 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import {
   createHash,
+  createHmac,
   randomBytes,
+  randomInt,
   randomUUID,
   scrypt,
   timingSafeEqual,
@@ -148,6 +150,8 @@ export type AppOptions = {
   assistant?: AssistantConfig;
   requireCharter?: boolean;
   charterVersion?: string;
+  emailCodePepper?: string;
+  sendEmailCode?: (email: string, code: string) => Promise<void>;
 };
 
 export async function passwordHash(password: string) {
@@ -175,6 +179,8 @@ export function createApp(options: AppOptions = {}) {
   const deliveryEnabled = options.deliveryEnabled ?? false;
   const requireCharter = options.requireCharter ?? false;
   const charterVersion = options.charterVersion ?? "2026-12-15";
+  const emailCodePepper = options.emailCodePepper ?? "";
+  const sendEmailCode = options.sendEmailCode;
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -305,6 +311,13 @@ export function createApp(options: AppOptions = {}) {
     windowMs: 15 * 60_000,
     limit: 30,
     message: { error: "Слишком много попыток. Попробуйте через 15 минут." },
+  });
+  const emailCodeLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Слишком много запросов кода. Попробуйте позже." },
   });
   function startSession(res: Response, userId: string) {
     if (isBlocked(store, userId))
@@ -540,6 +553,86 @@ export function createApp(options: AppOptions = {}) {
       now(),
     );
     res.status(201).json({ user: startSession(res, id) });
+  });
+  app.post("/api/auth/email/start", emailCodeLimiter, async (req, res) => {
+    if (!sendEmailCode || !emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+    }).parse(req.body);
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = createHmac("sha256", emailCodePepper)
+      .update(`${input.email}:${code}`)
+      .digest("hex");
+    store.run("DELETE FROM email_login_codes WHERE email=? OR expiresAt<?", input.email, now());
+    store.run(
+      "INSERT INTO email_login_codes (email,codeHash,expiresAt,attempts,createdAt) VALUES (?,?,?,?,?)",
+      input.email,
+      codeHash,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      0,
+      now(),
+    );
+    try {
+      await sendEmailCode(input.email, code);
+    } catch {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(503, "Не удалось отправить код. Попробуйте позже.");
+    }
+    res.json({ ok: true, message: "Если адрес доступен, код отправлен." });
+  });
+  app.post("/api/auth/email/verify", authLimiter, async (req, res) => {
+    if (!emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      code: z.string().regex(/^\\d{6}$/),
+    }).parse(req.body);
+    const record = store.get<{ codeHash: string; expiresAt: string; attempts: number }>(
+      "SELECT codeHash,expiresAt,attempts FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (!record || record.expiresAt <= now() || record.attempts >= 5) {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    const expected = Buffer.from(record.codeHash, "hex");
+    const actual = Buffer.from(
+      createHmac("sha256", emailCodePepper).update(`${input.email}:${input.code}`).digest("hex"),
+      "hex",
+    );
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      const attempts = record.attempts + 1;
+      if (attempts >= 5)
+        store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      else
+        store.run("UPDATE email_login_codes SET attempts=? WHERE email=?", attempts, input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    let user = store.get<User>("SELECT * FROM users WHERE email=?", input.email);
+    store.transaction(() => {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      if (!user) {
+        const id = randomUUID();
+        store.run(
+          "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+          id,
+          "Пользователь",
+          input.email,
+          `${randomBytes(16).toString("hex")}:${randomBytes(64).toString("hex")}`,
+          "Будва",
+          "customer",
+          "",
+          1,
+          now(),
+        );
+        user = store.get<User>("SELECT * FROM users WHERE id=?", id);
+      } else {
+        store.run("UPDATE users SET verified=1 WHERE id=?", user.id);
+      }
+    });
+    if (!user) throw new HttpError(500, "Не удалось создать аккаунт.");
+    res.json({ user: startSession(res, user.id) });
   });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     const input = z
