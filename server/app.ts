@@ -282,17 +282,25 @@ export function createApp(options: AppOptions = {}) {
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
-      req.user?.role === required
-        ? next()
-        : next(new HttpError(403, "Недостаточно прав для этого действия."));
+      !req.user
+        ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+        : !hasAcceptedCharter(req.user.id)
+          ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+          : req.user.role === required
+            ? next()
+            : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const requireMarketplaceUser = (
     req: AuthRequest,
     _res: Response,
     next: NextFunction,
   ) =>
-    isMarketplaceUser(req.user?.role)
-      ? next()
-      : next(new HttpError(403, "Недостаточно прав для этого действия."));
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : isMarketplaceUser(req.user.role)
+          ? next()
+          : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const authLimiter = rateLimit({
     windowMs: 15 * 60_000,
     limit: 30,
