@@ -27,6 +27,8 @@ export class Store {
         createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS charter_acceptances (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId, version));
+      CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
         category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), unit TEXT NOT NULL,
