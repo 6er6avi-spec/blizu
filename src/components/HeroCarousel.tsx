@@ -14,6 +14,7 @@ import {
   Pause,
   Play,
 } from "lucide-react";
+import { useUiText } from "../lib";
 
 const ParticleScene = lazy(() => import("./Particles"));
 import { supportsWebGL } from "./effects/webgl";
@@ -49,6 +50,7 @@ const imageUrls = slides.map((slide) => slide.image);
 const imageFocus = slides.map((slide) => slide.focalX);
 
 export function HeroCarousel() {
+  const tr = useUiText();
   const host = useRef<HTMLDivElement>(null);
   const transitionLock = useRef(false);
   const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -129,8 +131,8 @@ export function HeroCarousel() {
       ref={host}
       className="hero-visual hero-carousel"
       role="region"
-      aria-roledescription="карусель"
-      aria-label="Пейзажи Черногории"
+      aria-roledescription={tr("карусель")}
+      aria-label={tr("Пейзажи Черногории")}
       data-running={running}
       data-slide={active + 1}
       style={{ "--slide-duration": `${SLIDE_DURATION}ms` } as CSSProperties}
@@ -174,7 +176,7 @@ export function HeroCarousel() {
           >
             <img
               src={slide.image}
-              alt={slide.alt}
+              alt={tr(slide.alt)}
               draggable={false}
               style={{
                 objectPosition: `${slide.focalX * 100}% 50%`,
@@ -206,20 +208,20 @@ export function HeroCarousel() {
       )}
       <div className="hero-shade" />
       <span className="photo-location" key={active}>
-        <MapPin size={13} /> {slides[active].location}, Черногория
+        <MapPin size={13} /> {tr(slides[active].location)}, {tr("Черногория")}
       </span>
       <div className="hero-photo-title">
-        Маленькая страна.
+        {tr("Маленькая страна.")}
         <br />
-        <em>Большое чувство дома.</em>
+        <em>{tr("Большое чувство дома.")}</em>
       </div>
       <div className="floating-trust">
         <div className="trust-icon">
           <Handshake size={23} />
         </div>
         <div>
-          <strong>Свои люди — рядом</strong>
-          <span>От первой заявки до результата</span>
+          <strong>{tr("Свои люди — рядом")}</strong>
+          <span>{tr("От первой заявки до результата")}</span>
         </div>
         <span className="tiny-sparkle">✳</span>
       </div>
@@ -227,13 +229,13 @@ export function HeroCarousel() {
         <div
           className="carousel-pagination"
           role="group"
-          aria-label="Выбор фотографии"
+          aria-label={tr("Выбор фотографии")}
         >
           {slides.map((slide, index) => (
             <button
               type="button"
               key={slide.image}
-              aria-label={`Показать фото: ${slide.location}`}
+              aria-label={tr("Показать фото: {0}", slide.location)}
               aria-current={active === index ? "true" : undefined}
               disabled={transitioning || !ready.includes(index)}
               onClick={() => goTo(index)}
@@ -251,12 +253,12 @@ export function HeroCarousel() {
         <div
           className="carousel-actions"
           role="group"
-          aria-label="Управление каруселью"
+          aria-label={tr("Управление каруселью")}
         >
           <button
             type="button"
             aria-label={
-              playing ? "Приостановить слайд-шоу" : "Включить слайд-шоу"
+              playing ? tr("Приостановить слайд-шоу") : tr("Включить слайд-шоу")
             }
             onClick={() => setPlaying((value) => !value)}
           >
@@ -268,7 +270,7 @@ export function HeroCarousel() {
           </button>
           <button
             type="button"
-            aria-label="Предыдущее фото"
+            aria-label={tr("Предыдущее фото")}
             disabled={transitioning || ready.length < 2}
             onClick={() => step(-1)}
           >
@@ -276,7 +278,7 @@ export function HeroCarousel() {
           </button>
           <button
             type="button"
-            aria-label="Следующее фото"
+            aria-label={tr("Следующее фото")}
             disabled={transitioning || ready.length < 2}
             onClick={() => step(1)}
           >
@@ -285,7 +287,7 @@ export function HeroCarousel() {
         </div>
       </div>
       <span className="sr-only" aria-live={playing ? "off" : "polite"}>
-        {slides[active].location}. Фото {active + 1} из {slides.length}.
+        {tr(slides[active].location)}. {tr("Фото {0} из {1}.", active + 1, slides.length)}
       </span>
       <span className="visual-stamp" aria-hidden="true">
         <svg width="44" height="44" viewBox="0 0 44 44">
