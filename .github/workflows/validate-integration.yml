@@ -23,5 +23,7 @@ jobs:
         run: npm ci
       - name: Build
         run: npm run build
+      - name: WebView compatibility
+        run: npm run check:webview
       - name: Tests
         run: npm test
