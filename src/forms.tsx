@@ -398,7 +398,6 @@ export function TelegramLoginWidget({ botUsername }: { botUsername: string }) {
         script.setAttribute("data-size", "large");
         script.setAttribute("data-userpic", "false");
         script.setAttribute("data-auth-url", result.authUrl);
-        script.setAttribute("data-request-access", "write");
         container.current.replaceChildren(script);
       })
       .catch((e) => setError((e as Error).message));
