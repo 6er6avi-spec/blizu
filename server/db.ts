@@ -28,6 +28,8 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS charter_acceptances (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId, version));
+      CREATE TABLE IF NOT EXISTS email_login_codes (email TEXT PRIMARY KEY COLLATE NOCASE, codeHash TEXT NOT NULL, expiresAt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS email_login_codes_expiry ON email_login_codes(expiresAt);
       CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
