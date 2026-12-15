@@ -538,6 +538,12 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(401, "Для привязки Telegram войдите в исходный аккаунт.");
       if (linked && linked.userId !== pending.userId)
         throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
+      const currentTelegram = store.get<{ providerUserId: string }>(
+        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='telegram'",
+        pending.userId,
+      );
+      if (currentTelegram && currentTelegram.providerUserId !== identity.id)
+        throw new HttpError(409, "К аккаунту уже привязан другой Telegram.");
       store.run(
         "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
         identity.id,
@@ -665,6 +671,12 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(401, "Для привязки Google войдите в исходный аккаунт.");
       if (linked && linked.userId !== pending.userId)
         throw new HttpError(409, "Этот Google уже привязан к другому аккаунту.");
+      const currentGoogle = store.get<{ providerUserId: string }>(
+        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='google'",
+        pending.userId,
+      );
+      if (currentGoogle && currentGoogle.providerUserId !== identity.sub)
+        throw new HttpError(409, "К аккаунту уже привязан другой Google.");
       const emailOwner = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", identity.email);
       if (emailOwner && emailOwner.id !== pending.userId)
         throw new HttpError(409, "Этот Google email уже используется другим аккаунтом. Автоматическое объединение запрещено.");
