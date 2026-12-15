@@ -230,7 +230,7 @@ test("Telegram login creates a verified account and can link to an authenticated
   }
   try {
     const guest = request.agent(f.app);
-    const prepared = await guest.get("/api/auth/telegram/prepare").expect(200);
+    const prepared = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
     const state = new URL(prepared.body.authUrl).searchParams.get("state");
     assert.ok(state);
     await guest.get("/api/auth/telegram/callback")
@@ -247,7 +247,7 @@ test("Telegram login creates a verified account and can link to an authenticated
 
     const member = request.agent(f.app);
     await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
-    const linkPrep = await member.get("/api/auth/telegram/prepare").expect(200);
+    const linkPrep = await member.post("/api/auth/telegram/prepare").send({}).expect(200);
     const linkState = new URL(linkPrep.body.authUrl).searchParams.get("state");
     assert.ok(linkState);
     await member.get("/api/auth/telegram/callback")
@@ -290,7 +290,7 @@ test("Google OAuth start creates a short-lived PKCE state and supports account l
 
     const member = request.agent(f.app);
     await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
-    const link = await member.get("/api/auth/google/link").expect(302);
+    const link = await member.post("/api/auth/google/link").send({}).expect(302);
     const linkState = new URL(link.headers.location).searchParams.get("state");
     assert.ok(linkState);
     assert.equal(
