@@ -939,6 +939,7 @@ test("a request draft survives closing and disappears only after successful publ
   await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
   mount();
   await cards();
+  await screen.findByRole("button", { name: "Меню аккаунта" });
   function openRequestForm() {
     fireEvent.click(
       header().getByRole("button", { name: "Добавить объявление" }),
