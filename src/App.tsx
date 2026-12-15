@@ -71,7 +71,7 @@ export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 
 export default function App() {
   const tr = useUiText();
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
@@ -114,7 +114,21 @@ export default function App() {
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);
+  const pendingCreate = useRef<{
+    kind: CreateKind;
+    preset?: CreatePreset;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (authLoading || !pendingCreate.current) return;
+    const pending = pendingCreate.current;
+    pendingCreate.current = null;
+    if (user) setCreate(pending);
+    else {
+      intent.current = () => setCreate(pending);
+      setAuthOpen(true);
+    }
+  }, [authLoading, user]);
   const { data: meta, isPending: metaPending } = useQuery({
     queryKey: ["meta"],
     queryFn: () =>
@@ -154,6 +168,10 @@ export default function App() {
   };
   const createAction: CreateAction = (kind, preset) => {
     if (kind === "delivery" && !deliveryEnabled) return;
+    if (authLoading) {
+      pendingCreate.current = { kind, preset };
+      return;
+    }
     if (!user) {
       intent.current = () => setCreate({ kind, preset });
       setAuthOpen(true);
