@@ -148,7 +148,7 @@ test("passwordless email code is hashed, expires and can only be used once", asy
     await agent.post("/api/auth/email/start").send({ email }).expect(200);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].email, email);
-    assert.match(sent[0].code, /^\\d{6}$/);
+    assert.match(sent[0].code, /^\d{6}$/);
     const stored = f.store.get<{ codeHash: string }>(
       "SELECT codeHash FROM email_login_codes WHERE email=?",
       email,
