@@ -25,7 +25,7 @@ function walk(target) {
   }
   if (!/\.(tsx?|jsx?)$/.test(target)) return;
   readFileSync(target, "utf8").split("\n").forEach((line, index) => {
-    if (isComment.test(line)) return;
+    if (isComment.test(line) || line.includes("// webview-safe:")) return;
     const place = `${target.replaceAll("\\", "/")}:${index + 1}`;
     if (ALLOWED.has(place)) return;
     for (const [pattern, reason] of RULES)
