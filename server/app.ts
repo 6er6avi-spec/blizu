@@ -599,12 +599,12 @@ export function createApp(options: AppOptions = {}) {
     });
     return "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
   }
-  function beginGoogleLogin(res: Response, userId?: string) {
+  function beginGoogleLogin(res: Response) {
     if (!googleClientId || !googleClientSecret)
       throw new HttpError(404, "Вход через Google пока не настроен.");
     const nonce = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
-    const state = createOAuthState("google", nonce, verifier, userId);
+    const state = createOAuthState("google", nonce, verifier);
     res.cookie("blizu_google_state", state, {
       httpOnly: true,
       secure: production,
