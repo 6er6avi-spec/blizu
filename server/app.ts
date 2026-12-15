@@ -465,6 +465,13 @@ export function createApp(options: AppOptions = {}) {
       google: Boolean(googleClientId && googleClientSecret),
     }),
   );
+  app.get("/api/auth/identities", requireUser, (req: AuthRequest, res) =>
+    res.json({
+      providers: store
+        .all<{ provider: string }>("SELECT provider FROM auth_identities WHERE userId=?", req.user!.id)
+        .map((item) => item.provider),
+    }),
+  );
   function createOAuthState(provider: "telegram" | "google", nonce: string, verifier: string, userId?: string) {
     const state = randomBytes(32).toString("base64url");
     store.run("DELETE FROM oauth_states WHERE expiresAt<?", now());
@@ -537,7 +544,7 @@ export function createApp(options: AppOptions = {}) {
         pending.userId,
         now(),
       );
-      return res.redirect(appOrigin + "/?auth=linked");
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     if (linked) {
       startSession(res, linked.userId);
