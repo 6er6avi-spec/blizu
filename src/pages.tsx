@@ -1195,7 +1195,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 disabled={status.isPending}
                 onClick={() => status.mutate(action.status)}
               >
-                {status.isPending ? tr("Сохраняем…") : action.label}
+                {status.isPending ? tr("Сохраняем…") : tr(action.label)}
                 <Check size={17} />
               </button>
             )}
