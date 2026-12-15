@@ -586,7 +586,7 @@ export function createApp(options: AppOptions = {}) {
       throw new HttpError(503, "Вход по email временно не настроен.");
     const input = z.object({
       email: z.email().max(254).transform((value) => value.toLowerCase()),
-      code: z.string().regex(/^\\d{6}$/),
+      code: z.string().regex(/^\d{6}$/),
     }).parse(req.body);
     const record = store.get<{ codeHash: string; expiresAt: string; attempts: number }>(
       "SELECT codeHash,expiresAt,attempts FROM email_login_codes WHERE email=?",
