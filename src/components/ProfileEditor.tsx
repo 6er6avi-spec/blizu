@@ -80,7 +80,7 @@ function LinkedAccounts() {
     retry: false,
   });
   const active = linked.data?.providers ?? [];
-  if (!providers.data) return null;
+  if (!providers.data || linked.isPending) return null;
   return (
     <div className="profile-linked-auth">
       <strong>{tr("Способы входа")}</strong>
