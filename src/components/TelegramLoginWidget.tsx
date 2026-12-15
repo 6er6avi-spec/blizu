@@ -1,4 +1,4 @@
-import { useUiText, api } from "../lib";
+import { useUiText, api, json } from "../lib";
 import { useEffect, useRef, useState } from "react";
 import { FormError } from "./ui";
 
@@ -9,7 +9,7 @@ export function TelegramLoginWidget({ botUsername }: { botUsername: string }) {
   useEffect(() => {
     let active = true;
     let script: HTMLScriptElement | null = null;
-    api<{ authUrl: string; botUsername: string }>("/auth/telegram/prepare")
+    api<{ authUrl: string; botUsername: string }>("/auth/telegram/prepare", { method: "POST", body: json({}) })
       .then((result) => {
         if (!active || !container.current) return;
         script = document.createElement("script");
