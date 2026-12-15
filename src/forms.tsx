@@ -1,6 +1,6 @@
 import { useUiText } from "./lib";
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -17,6 +17,7 @@ import {
 import { CATEGORIES, CITIES, type Listing } from "../shared/types";
 import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
+import { TelegramLoginWidget } from "./components/TelegramLoginWidget";
 import { categoryName, cityName } from "./market-copy";
 import type { RequestDraft } from "../shared/assistant-stream";
 
@@ -46,8 +47,23 @@ export function AuthModal({
   onSuccess: () => void;
 }) {
   const tr = useUiText();
+  const toast = useToast();
   const { language } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [emailCodeMode, setEmailCodeMode] = useState(false);
+  const [emailForCode, setEmailForCode] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const auth = useAuth();
@@ -86,7 +102,7 @@ export function AuthModal({
           ? tr("Ваши заказы, любимые мастера и полезные находки — здесь.")
           : tr("Присоединяйтесь к своим людям в Черногории.")}
       </p>
-      <div className="segmented">
+      {!emailCodeMode && <div className="segmented">
         <button
           className={mode === "login" ? "active" : ""}
           aria-pressed={mode === "login"}
@@ -107,7 +123,122 @@ export function AuthModal({
         >
           {tr("Создать аккаунт")}
         </button>
-      </div>
+      </div>}
+      {emailCodeMode ? (
+        <form
+          className="form-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setError("");
+            setPending(true);
+            try {
+              await auth.emailCodeLogin(emailForCode, emailCode);
+              onSuccess();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <Field label="Email">
+            <input
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              value={emailForCode}
+              onChange={(event) => setEmailForCode(event.target.value)}
+              placeholder="you@example.com"
+            />
+          </Field>
+          {codeSent && (
+            <Field label={tr("Код из письма")}>
+              <input
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                minLength={6}
+                maxLength={6}
+                value={emailCode}
+                onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+              />
+            </Field>
+          )}
+          <FormError message={error} />
+          {!codeSent ? (
+            <button
+              type="button"
+              className="button primary full"
+              disabled={pending || !emailForCode}
+              onClick={async () => {
+                setPending(true);
+                setError("");
+                try {
+                  await api("/auth/email/start", {
+                    method: "POST",
+                    body: json({ email: emailForCode }),
+                  });
+                  setCodeSent(true);
+                  toast(tr("Если адрес доступен, код отправлен на почту."));
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              {pending ? tr("Отправляем…") : tr("Получить код")}
+              <ArrowRight size={17} />
+            </button>
+          ) : (
+            <>
+              <button className="button primary full" disabled={pending || emailCode.length !== 6}>
+                {pending ? tr("Проверяем…") : tr("Войти по коду")}
+                <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={pending}
+                onClick={async () => {
+                  setPending(true);
+                  setError("");
+                  try {
+                    await api("/auth/email/start", {
+                      method: "POST",
+                      body: json({ email: emailForCode }),
+                    });
+                    setEmailCode("");
+                    toast(tr("Если адрес доступен, новый код отправлен."));
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                {tr("Отправить код ещё раз")}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="button secondary full"
+            disabled={pending}
+            onClick={() => {
+              setEmailCodeMode(false);
+              setCodeSent(false);
+              setEmailCode("");
+              setError("");
+            }}
+          >
+            {tr("Назад ко входу с паролем")}
+          </button>
+        </form>
+      ) : (
       <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
@@ -185,7 +316,32 @@ export function AuthModal({
           <ArrowRight size={17} />
         </button>
       </form>
-      {demo && (
+      )}
+      {!emailCodeMode && mode === "login" && providers.data && (
+        <div className="social-auth-options">
+          {providers.data.emailCode && (
+            <button
+              type="button"
+              className="button secondary full"
+              onClick={() => {
+                setEmailCodeMode(true);
+                setError("");
+              }}
+            >
+              {tr("Войти по коду из письма")}
+            </button>
+          )}
+          {providers.data.google && (
+            <a className="button secondary full" href="/api/auth/google/start">
+              {tr("Продолжить с Google")}
+            </a>
+          )}
+          {providers.data.telegram && providers.data.telegramBotUsername && (
+            <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+          )}
+        </div>
+      )}
+      {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
           <div>
@@ -222,6 +378,95 @@ export function AuthModal({
           <small>{tr("Демонстрационные аккаунты и вымышленные данные.")}</small>
         </div>
       )}
+    </Modal>
+  );
+}
+
+export function CharterConsent() {
+  const tr = useUiText();
+  const auth = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [accepted, setAccepted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const charter = useQuery({
+    queryKey: ["charter"],
+    queryFn: () => api<{
+      version: string;
+      title: string;
+      summary: string[];
+      notice: string;
+    }>("/auth/charter"),
+    retry: false,
+  });
+  async function decline() {
+    if (pending) return;
+    setPending(true);
+    try {
+      await auth.logout();
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  async function submit() {
+    if (!charter.data || !accepted || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await api("/auth/charter/accept", {
+        method: "POST",
+        body: json({ version: charter.data.version }),
+      });
+      await auth.refresh();
+      await qc.invalidateQueries();
+      toast(tr("Правила приняты"), "success");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <Modal title={tr("Правила использования Blizu")} onClose={() => void decline()} className="charter-modal">
+      <div className="form-stack">
+        <p className="modal-description">
+          {tr("Перед использованием аккаунта ознакомьтесь с основными правилами и подтвердите согласие.")}
+        </p>
+        {charter.isPending ? (
+          <p>{tr("Загружаем правила…")}</p>
+        ) : charter.error || !charter.data ? (
+          <FormError message={(charter.error as Error | null)?.message ?? tr("Не удалось загрузить правила.")} />
+        ) : (
+          <>
+            <h3>{tr(charter.data.title)}</h3>
+            <ul className="charter-summary">
+              {charter.data.summary.map((item) => <li key={item}>{tr(item)}</li>)}
+            </ul>
+            <p className="form-hint">{tr(charter.data.notice)}</p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(event) => setAccepted(event.target.checked)}
+              />
+              <span>{tr("Я ознакомился(-ась) с правилами использования Blizu и принимаю их.")}</span>
+            </label>
+          </>
+        )}
+        <FormError message={error} />
+        <button type="button" className="button secondary full" disabled={pending} onClick={() => void decline()}>
+          {tr("Не принимаю и выйти")}
+        </button>
+        <button className="button primary full" disabled={!charter.data || !accepted || pending} onClick={() => void submit()}>
+          {pending ? tr("Сохраняем…") : tr("Принять и продолжить")}
+          <ArrowRight size={17} />
+        </button>
+      </div>
     </Modal>
   );
 }
