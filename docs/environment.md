@@ -26,6 +26,9 @@
 | Переменная | По умолчанию | Когда менять |
 | --- | --- | --- |
 | `PROXY_NETWORK` | `proxy` | Если общая Docker-сеть с NPM называется иначе. Она должна существовать, и контейнер NPM должен быть подключён к ней. |
+| `RESEND_API_KEY` | empty | Optional Resend API key; enables passwordless email login when configured with the sender and code pepper. |
+| `EMAIL_FROM` | empty | Verified sender address used by Resend. |
+| `AUTH_CODE_PEPPER` | empty | Long random server-only secret used to hash one-time login codes. |
 | `REQUIRE_CHARTER` | `true` | Require users to accept the active rules version before using member features. |
 | `CHARTER_VERSION` | `2026-12-15` | Version stored with each user's acceptance; change it to require renewed consent. |
 | `ENABLE_DEMO` | `false` | `true` включает вымышленные данные и вход под демо-ролями, включая арбитра и оператора. Используйте только для демонстрационного окружения. |
