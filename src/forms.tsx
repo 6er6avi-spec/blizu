@@ -226,6 +226,77 @@ export function AuthModal({
   );
 }
 
+export function CharterConsent() {
+  const tr = useUiText();
+  const auth = useAuth();
+  const toast = useToast();
+  const [accepted, setAccepted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const charter = useQuery({
+    queryKey: ["charter"],
+    queryFn: () => api<{
+      version: string;
+      title: string;
+      summary: string[];
+      notice: string;
+    }>("/auth/charter"),
+    retry: false,
+  });
+  async function submit() {
+    if (!charter.data || !accepted || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await api("/auth/charter/accept", {
+        method: "POST",
+        body: json({ version: charter.data.version }),
+      });
+      await auth.refresh();
+      toast(tr("Правила приняты"), "success");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <Modal title={tr("Правила использования Blizu")} onClose={() => {}} className="charter-modal">
+      <div className="form-stack">
+        <p className="modal-description">
+          {tr("Перед использованием аккаунта ознакомьтесь с основными правилами и подтвердите согласие.")}
+        </p>
+        {charter.isPending ? (
+          <p>{tr("Загружаем правила…")}</p>
+        ) : charter.error || !charter.data ? (
+          <FormError message={(charter.error as Error | null)?.message ?? tr("Не удалось загрузить правила.")} />
+        ) : (
+          <>
+            <h3>{tr(charter.data.title)}</h3>
+            <ul className="charter-summary">
+              {charter.data.summary.map((item) => <li key={item}>{tr(item)}</li>)}
+            </ul>
+            <p className="form-hint">{tr(charter.data.notice)}</p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(event) => setAccepted(event.target.checked)}
+              />
+              <span>{tr("Я ознакомился(-ась) с правилами использования Blizu и принимаю их.")}</span>
+            </label>
+          </>
+        )}
+        <FormError message={error} />
+        <button className="button primary full" disabled={!charter.data || !accepted || pending} onClick={() => void submit()}>
+          {pending ? tr("Сохраняем…") : tr("Принять и продолжить")}
+          <ArrowRight size={17} />
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function CreateModal({
   kind: initialKind,
   preset,
