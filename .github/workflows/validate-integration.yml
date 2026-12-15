@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - integration/pm-41-into-test
+      - pm-42-social-auth
 
 permissions:
   contents: read
