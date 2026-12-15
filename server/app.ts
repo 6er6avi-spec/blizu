@@ -1069,6 +1069,7 @@ export function createApp(options: AppOptions = {}) {
     res.json(findListings(req.query));
   });
   app.get("/api/listings/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<Record<string, unknown>>(
       `${listingsSelect} WHERE l.id=?`,
       String(req.params.id),
@@ -1081,8 +1082,8 @@ export function createApp(options: AppOptions = {}) {
     const ownerBlocked = isBlocked(store, String(item.providerId));
     if (
       (hidden || ownerBlocked) &&
-      req.user?.id !== item.providerId &&
-      !req.user?.isOperator
+      member?.id !== item.providerId &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Предложение не найдено.");
     const listingContact =
@@ -1110,7 +1111,7 @@ export function createApp(options: AppOptions = {}) {
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           providerVerified: Boolean(item.providerVerified),
-          ...(req.user?.id === item.providerId || req.user?.isOperator
+          ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
                 ownerBlocked,
@@ -1186,6 +1187,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.get("/api/listing-images/:id/:file", async (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const id = String(req.params.id),
       file = String(req.params.file);
     if (!isListingImageFile(file))
@@ -1204,8 +1206,8 @@ export function createApp(options: AppOptions = {}) {
     if (
       !item ||
       (!item.visible &&
-        !req.user?.isOperator &&
-        req.user?.id !== item.providerId) ||
+        !member?.isOperator &&
+        member?.id !== item.providerId) ||
       !(JSON.parse(item.photos) as string[]).includes(
         `/api/listing-images/${id}/${file}`,
       )
@@ -1418,6 +1420,7 @@ export function createApp(options: AppOptions = {}) {
     res.status(201).json({ id });
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(member!.id) ? req.user : undefined;
     const item = store.get<ServiceRequest>(
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
@@ -1425,16 +1428,16 @@ export function createApp(options: AppOptions = {}) {
     if (!item) throw new HttpError(404, "Заявка не найдена.");
     if (
       isBlocked(store, item.customerId) &&
-      req.user?.role !== "arbiter" &&
-      !req.user?.isOperator
+      member?.role !== "arbiter" &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Заявка недоступна.");
     const canSeeAll =
-      req.user?.id === item.customerId || req.user?.role === "arbiter";
-    const offers = req.user
+      member?.id === item.customerId || member?.role === "arbiter";
+    const offers = member
       ? store.all<Offer>(
-          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${req.user.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
-          ...(canSeeAll ? [item.id] : [item.id, req.user.id]),
+          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${member!.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
+          ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
     res.json({ item, offers });
