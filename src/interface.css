@@ -942,3 +942,35 @@
     color: var(--ink);
   }
 }
+
+
+/* Required, versioned account rules confirmation. */
+.charter-modal .modal-inner {
+  width: min(100%, 560px);
+  max-height: min(82dvh, 760px);
+  overflow-y: auto;
+}
+.charter-summary {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.55;
+}
+.charter-summary li::marker {
+  color: var(--accent, #28646d);
+}
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.checkbox-row input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent, #28646d);
+}
