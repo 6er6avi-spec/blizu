@@ -3,7 +3,8 @@
 // Страницы: сначала сеть, сохранённая копия — только когда сети нет.
 // Файлы сборки, шрифты и иконки: из кэша (у файлов сборки в имени хеш, они не меняются).
 // При изменении логики этого файла увеличить номер версии в CACHE.
-const CACHE = "blizu-v1";
+const CACHE = "blizu-v2";
+const CACHE_PREFIX = "blizu-";
 const SHELL = "/index.html";
 const STATIC = ["/assets/", "/fonts/", "/icons/"];
 
@@ -20,7 +21,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+            .map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -41,7 +48,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     // Страницы приложения (без расширения) отдают index.html — его и обновляем.
-    const isAppPage = !/\.\w+$/.test(url.pathname);
+    const isAppPage = !/\\.\\w+$/.test(url.pathname);
     event.respondWith(
       fetch(request)
         .then((response) => (isAppPage ? save(SHELL, response) : response))
