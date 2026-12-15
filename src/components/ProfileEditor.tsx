@@ -43,7 +43,7 @@ export function ProfileEditor({ user }: { user: User }) {
             <span>
               <Mail size={15} /> {tr("Почта для входа")}
             </span>
-            <strong>{user.email}</strong>
+            <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
           <LinkedAccounts />
           <Field label={tr("Язык на этом устройстве")}>
