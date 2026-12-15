@@ -46,6 +46,7 @@ export function AuthModal({
   onSuccess: () => void;
 }) {
   const tr = useUiText();
+  const toast = useToast();
   const { language } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [emailCodeMode, setEmailCodeMode] = useState(false);
@@ -111,7 +112,6 @@ export function AuthModal({
         >
           {tr("Создать аккаунт")}
         </button>
-      </div>
       </div>}
       {emailCodeMode ? (
         <form
@@ -151,7 +151,7 @@ export function AuthModal({
                 minLength={6}
                 maxLength={6}
                 value={emailCode}
-                onChange={(event) => setEmailCode(event.target.value.replace(/\\D/g, "").slice(0, 6))}
+                onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                 placeholder="000000"
               />
             </Field>
