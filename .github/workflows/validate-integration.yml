@@ -7,6 +7,7 @@ on:
       - integration/pm-41-into-test
       - pm-42-social-auth
       - pm-46-auth-provider-compose-env
+      - pm-48-google-email-auth
 
 permissions:
   contents: read
