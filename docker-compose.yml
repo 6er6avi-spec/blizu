@@ -22,6 +22,16 @@ services:
       DELIVERY_STALE_HOURS: ${DELIVERY_STALE_HOURS:-72}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Set the arbiter email}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set a strong arbiter password}
+      REQUIRE_CHARTER: ${REQUIRE_CHARTER:-true}
+      CHARTER_VERSION: ${CHARTER_VERSION:-2026-12-15}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
       OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
       DATA_DIR: /app/data
@@ -58,7 +68,7 @@ services:
       app:
       proxy:
         aliases:
-          - blizu-web
+          - blizu-test-web
     expose:
       - "8080"
     cap_drop:
@@ -73,7 +83,8 @@ services:
 
 volumes:
   blizu_data:
-    name: blizu_data
+    # Isolated test data; never attach the existing production volume.
+    name: blizu_test_data
 
 networks:
   app:
@@ -82,5 +93,5 @@ networks:
     external: true
     name: ${PROXY_NETWORK:-proxy}
   inference:
-    external: true
-    name: blizu_llm
+    # Managed by Compose; no pre-created LLM network is required.
+    name: blizu_inference

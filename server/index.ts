@@ -3,6 +3,7 @@ import { now } from "./db.js";
 import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
+import { createResendLoginCodeSender } from "./email-auth.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
@@ -13,6 +14,12 @@ if (production && !process.env.APP_ORIGIN)
 if (production && !process.env.APP_ORIGIN?.startsWith("https://"))
   throw new Error("APP_ORIGIN must use HTTPS in production.");
 const assistant = assistantConfig(process.env);
+if (process.env.RESEND_API_KEY && (!process.env.EMAIL_FROM || !process.env.AUTH_CODE_PEPPER))
+  throw new Error("Set EMAIL_FROM and AUTH_CODE_PEPPER when RESEND_API_KEY is configured.");
+const sendEmailCode =
+  process.env.RESEND_API_KEY && process.env.EMAIL_FROM
+    ? createResendLoginCodeSender(process.env.RESEND_API_KEY, process.env.EMAIL_FROM)
+    : undefined;
 const { app, store, checkStaleOrders } = createApp({
   production,
   demo:
@@ -24,6 +31,15 @@ const { app, store, checkStaleOrders } = createApp({
   staleHours,
   deliveryEnabled: process.env.ENABLE_DELIVERY === "true",
   assistant,
+  requireCharter: process.env.REQUIRE_CHARTER !== "false",
+  charterVersion: process.env.CHARTER_VERSION ?? "2026-12-15",
+  emailCodePepper: process.env.AUTH_CODE_PEPPER,
+  sendEmailCode,
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
+  telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME,
+  googleClientId: process.env.GOOGLE_CLIENT_ID,
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI || undefined,
 });
 if (
   process.env.ADMIN_EMAIL &&

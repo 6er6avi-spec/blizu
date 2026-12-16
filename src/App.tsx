@@ -41,6 +41,7 @@ import {
 } from "./components/ui";
 import {
   AuthModal,
+  CharterConsent,
   CreateModal,
   type CreateKind,
   type CreatePreset,
@@ -71,7 +72,7 @@ export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 
 export default function App() {
   const tr = useUiText();
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
@@ -114,7 +115,21 @@ export default function App() {
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);
+  const pendingCreate = useRef<{
+    kind: CreateKind;
+    preset?: CreatePreset;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (authLoading || !pendingCreate.current) return;
+    const pending = pendingCreate.current;
+    pendingCreate.current = null;
+    if (user) setCreate(pending);
+    else {
+      intent.current = () => setCreate(pending);
+      setAuthOpen(true);
+    }
+  }, [authLoading, user]);
   const { data: meta, isPending: metaPending } = useQuery({
     queryKey: ["meta"],
     queryFn: () =>
@@ -154,6 +169,10 @@ export default function App() {
   };
   const createAction: CreateAction = (kind, preset) => {
     if (kind === "delivery" && !deliveryEnabled) return;
+    if (authLoading) {
+      pendingCreate.current = { kind, preset };
+      return;
+    }
     if (!user) {
       intent.current = () => setCreate({ kind, preset });
       setAuthOpen(true);
@@ -173,6 +192,21 @@ export default function App() {
     setNotificationsOpen(false);
     setReport(null);
   }, [location.pathname]);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const auth = params.get("auth");
+    const authError = params.get("auth_error");
+    if (!auth && !authError) return;
+    if (auth === "linked") toast(tr("Способ входа успешно подключён."), "success");
+    if (authError === "google_email_exists")
+      toast(tr("Этот Google email уже зарегистрирован. Войдите прежним способом и привяжите Google в профиле."), "error");
+    params.delete("auth");
+    params.delete("auth_error");
+    navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true },
+    );
+  }, [location.pathname, location.search]);
   useEffect(() => {
     const close = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -589,6 +623,7 @@ export default function App() {
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
       </footer>
+      {user && user.charterAccepted === false && <CharterConsent />}
       {authOpen && (
         <AuthModal
           demo={!!meta?.demo}

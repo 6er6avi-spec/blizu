@@ -4,6 +4,8 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Основная навигация|Main navigation|Glavna navigacija
 Заявки|Requests|Zahtjevi
 Избранное|Favorites|Omiljeno
+Убрали из избранного|Removed from favorites|Uklonjeno iz omiljenog
+Сохранено на этом устройстве|Saved on this device|Sačuvano na ovom uređaju
 Уведомления|Notifications|Obavještenja
 Меню аккаунта|Account menu|Meni naloga
 Оператор|Operator|Operater
@@ -728,7 +730,30 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 порция|portion|porcija
 товар|item|proizvod
 кг|kg|kg
-консультация|consultation|konsultacija`;
+консультация|consultation|konsultacija
+карусель|carousel|karusel
+Пейзажи Черногории|Landscapes of Montenegro|Predjeli Crne Gore
+Котор|Kotor|Kotor
+Свети-Стефан|Sveti Stefan|Sveti Stefan
+Пераст|Perast|Perast
+Дурмитор|Durmitor|Durmitor
+Терракотовые крыши Котора на берегу Бока-Которского залива|Terracotta rooftops of Kotor on the Bay of Kotor|Terakotni krovovi Kotora uz Bokokotorski zaliv
+Остров Свети-Стефан и бирюзовое Адриатическое море|Sveti Stefan island and the turquoise Adriatic Sea|Ostrvo Sveti Stefan i tirkizno Jadransko more
+Каменные дома и колокольня Пераста у подножия гор|Stone houses and the bell tower of Perast beneath the mountains|Kamene kuće i zvonik Perasta podno planina
+Отражение гор и леса в зелёной воде Чёрного озера в Дурмиторе|Mountains and forest reflected in the green waters of Black Lake in Durmitor|Odraz planina i šume u zelenoj vodi Crnog jezera na Durmitoru
+Черногория|Montenegro|Crna Gora
+Маленькая страна.|A small country.|Mala zemlja.
+Большое чувство дома.|A big feeling of home.|Veliki osjećaj doma.
+Свои люди — рядом|Your people, nearby|Vaši ljudi su blizu
+От первой заявки до результата|From first request to result|Od prvog zahtjeva do rezultata
+Выбор фотографии|Choose a photo|Izaberite fotografiju
+Показать фото: {0}|Show photo: {0}|Prikaži fotografiju: {0}
+Управление каруселью|Carousel controls|Kontrole karusela
+Приостановить слайд-шоу|Pause slideshow|Pauziraj projekciju
+Включить слайд-шоу|Play slideshow|Pokreni projekciju
+Предыдущее фото|Previous photo|Prethodna fotografija
+Следующее фото|Next photo|Sljedeća fotografija
+Фото {0} из {1}.|Photo {0} of {1}.|Fotografija {0} od {1}.`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {

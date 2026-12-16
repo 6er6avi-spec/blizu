@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createHash, createHmac } from "node:crypto";
 import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
@@ -78,7 +79,7 @@ test("catalog filters are applied before pagination and include a stable total",
   }
 });
 
-function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"]) {
+function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"], requireCharter = false, extra: Partial<AppOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-test-"));
   const store = new Store(":memory:");
   const result = createApp({
@@ -86,6 +87,8 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     demo,
     deliveryEnabled,
     assistant,
+    requireCharter,
+    ...extra,
     dataDir: dir,
     origin: "https://blizu.test",
   });
@@ -98,6 +101,210 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+test("charter acceptance is required before member API access and is versioned", async () => {
+  const f = fixture(true, true, undefined, true);
+  f.store.run(
+    "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    "charter-private-request",
+    "demo-customer",
+    "Private request",
+    "This request is used to test consent-gated offers.",
+    "repair",
+    "Будва",
+    20,
+    "service",
+    "",
+    "",
+    "open",
+    new Date().toISOString(),
+  );
+  f.store.run(
+    "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
+    "charter-private-offer",
+    "charter-private-request",
+    "demo-provider",
+    15,
+    "Private offer message",
+    "Tomorrow",
+    new Date().toISOString(),
+  );
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const me = await agent.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.charterAccepted, false);
+    await agent.get("/api/profile").expect(428);
+    const privateBefore = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.deepEqual(privateBefore.body.offers, []);
+    const charter = await agent.get("/api/auth/charter").expect(200);
+    assert.equal(typeof charter.body.version, "string");
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: "outdated-version" }).expect(409);
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200, {
+        ok: true,
+        version: charter.body.version,
+        accepted: true,
+      });
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200);
+    assert.equal(
+      f.store.get<{ count: number }>(
+        "SELECT COUNT(*) count FROM charter_acceptances WHERE userId='demo-customer'",
+      )?.count,
+      1,
+    );
+    assert.equal(
+      (await agent.get("/api/auth/me").expect(200)).body.user.charterAccepted,
+      true,
+    );
+    await agent.get("/api/profile").expect(200);
+    const privateAfter = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.equal(privateAfter.body.offers.length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("passwordless email code is hashed, expires and can only be used once", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "new.user@example.com";
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].email, email);
+    assert.match(sent[0].code, /^\d{6}$/);
+    const stored = f.store.get<{ codeHash: string }>(
+      "SELECT codeHash FROM email_login_codes WHERE email=?",
+      email,
+    );
+    assert.ok(stored);
+    assert.notEqual(stored.codeHash, sent[0].code);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: "000000" }).expect(401);
+    const verified = await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(200);
+    assert.equal(verified.body.user.email, email);
+    assert.equal(verified.body.user.verified, true);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(401);
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    f.store.run(
+      "UPDATE email_login_codes SET expiresAt=? WHERE email=?",
+      new Date(Date.now() - 1000).toISOString(),
+      email,
+    );
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[1].code }).expect(401);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Telegram login creates a verified account and can link to an authenticated account", async () => {
+  const botToken = "123456:blizu-test-token";
+  const f = fixture(true, true, undefined, false, {
+    telegramBotToken: botToken,
+    telegramBotUsername: "blizu_test_bot",
+    origin: "https://blizu.test",
+  });
+  function signedPayload(id: string, state: string) {
+    const data: Record<string, string> = {
+      id,
+      first_name: "Telegram",
+      last_name: "Tester",
+      auth_date: String(Math.floor(Date.now() / 1000)),
+    };
+    const check = Object.entries(data)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value)
+      .join("\n");
+    const secret = createHash("sha256").update(botToken).digest();
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return { ...data, state, hash };
+  }
+  try {
+    const guest = request.agent(f.app);
+    const prepared = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+    const state = new URL(prepared.body.authUrl).searchParams.get("state");
+    assert.ok(state);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", state!)).expect(302);
+    const me = await guest.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.name, "Telegram Tester");
+    assert.equal(me.body.user.verified, true);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='123456789'",
+      )?.userId,
+      me.body.user.id,
+    );
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const linkPrep = await member.post("/api/auth/telegram/prepare").send({}).expect(200);
+    const linkState = new URL(linkPrep.body.authUrl).searchParams.get("state");
+    assert.ok(linkState);
+    await member.get("/api/auth/telegram/callback")
+      .query(signedPayload("987654321", linkState!)).expect(302);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='987654321'",
+      )?.userId,
+      "demo-customer",
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Google OAuth start creates a short-lived PKCE state and supports account linking", async () => {
+  const f = fixture(true, true, undefined, false, {
+    googleClientId: "test-google-client",
+    googleClientSecret: "test-google-secret",
+    googleRedirectUri: "https://blizu.test/api/auth/google/callback",
+    origin: "https://blizu.test",
+  });
+  try {
+    const guest = request.agent(f.app);
+    const providers = await guest.get("/api/auth/providers").expect(200);
+    assert.equal(providers.body.google, true);
+    const login = await guest.get("/api/auth/google/start").expect(302);
+    const loginUrl = new URL(login.headers.location);
+    const state = loginUrl.searchParams.get("state");
+    assert.ok(state);
+    assert.equal(loginUrl.searchParams.get("code_challenge_method"), "S256");
+    assert.ok(loginUrl.searchParams.get("code_challenge"));
+    const loginState = f.store.get<{ provider: string; userId: string | null; verifier: string }>(
+      "SELECT provider,userId,verifier FROM oauth_states WHERE stateHash=?",
+      createHash("sha256").update(state!).digest("hex"),
+    );
+    assert.equal(loginState?.provider, "google");
+    assert.equal(loginState?.userId, null);
+    assert.ok(loginState?.verifier);
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const link = await member.post("/api/auth/google/link").send({}).expect(200);
+    const linkState = new URL(link.body.url).searchParams.get("state");
+    assert.ok(linkState);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM oauth_states WHERE stateHash=?",
+        createHash("sha256").update(linkState!).digest("hex"),
+      )?.userId,
+      "demo-customer",
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);

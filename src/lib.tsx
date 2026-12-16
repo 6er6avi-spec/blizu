@@ -353,6 +353,7 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   demoLogin: (role: string) => Promise<void>;
+  emailCodeLogin: (email: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -384,6 +385,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
+        emailCodeLogin: (email, code) => setAuth("/auth/email/verify", { email, code }),
         logout: async () => {
           await api("/auth/logout", { method: "POST" });
           await qc.cancelQueries();

@@ -691,9 +691,9 @@ function ListingDetail({
       window.location.origin,
     ).href;
     try {
-      if (navigator.share) await navigator.share({ title: listing.title, url });
-      else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
+      if (navigator.share) await navigator.share({ title: listing.title, url }); // webview-safe: capability check; catch below falls back to in-app URL
+      else if (navigator.clipboard?.writeText) { // webview-safe: capability check; final else falls back to in-app URL
+        await navigator.clipboard.writeText(url); // webview-safe: called only after clipboard capability check
         toast(t.linkCopied, "success");
       } else setShareUrl(url);
     } catch (error) {
@@ -1195,7 +1195,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 disabled={status.isPending}
                 onClick={() => status.mutate(action.status)}
               >
-                {status.isPending ? tr("Сохраняем…") : action.label}
+                {status.isPending ? tr("Сохраняем…") : tr(action.label)}
                 <Check size={17} />
               </button>
             )}

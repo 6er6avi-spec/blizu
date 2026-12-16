@@ -9,7 +9,9 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import {
   createHash,
+  createHmac,
   randomBytes,
+  randomInt,
   randomUUID,
   scrypt,
   timingSafeEqual,
@@ -47,6 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
+import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 
 const scryptAsync = promisify(scrypt);
@@ -146,6 +149,15 @@ export type AppOptions = {
   staleHours?: number;
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
+  requireCharter?: boolean;
+  charterVersion?: string;
+  emailCodePepper?: string;
+  sendEmailCode?: (email: string, code: string) => Promise<void>;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  googleRedirectUri?: string;
 };
 
 export async function passwordHash(password: string) {
@@ -171,6 +183,16 @@ export function createApp(options: AppOptions = {}) {
   const demo = options.demo ?? false;
   const production = options.production ?? false;
   const deliveryEnabled = options.deliveryEnabled ?? false;
+  const requireCharter = options.requireCharter ?? false;
+  const charterVersion = options.charterVersion ?? "2026-12-15";
+  const emailCodePepper = options.emailCodePepper ?? "";
+  const sendEmailCode = options.sendEmailCode;
+  const telegramBotToken = options.telegramBotToken ?? "";
+  const telegramBotUsername = (options.telegramBotUsername ?? "").replace(/^@/, "");
+  const googleClientId = options.googleClientId ?? "";
+  const googleClientSecret = options.googleClientSecret ?? "";
+  const appOrigin = options.origin ?? "http://localhost:5173";
+  const googleRedirectUri = options.googleRedirectUri ?? (appOrigin + "/api/auth/google/callback");
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -235,6 +257,13 @@ export function createApp(options: AppOptions = {}) {
     }
     next();
   });
+  const hasAcceptedCharter = (userId: string) =>
+    !requireCharter ||
+    !!store.get(
+      "SELECT userId FROM charter_acceptances WHERE userId=? AND version=?",
+      userId,
+      charterVersion,
+    );
   app.use("/api", (req: AuthRequest, _res, next) => {
     const token = req.cookies.blizu_session;
     if (typeof token === "string") {
@@ -253,32 +282,54 @@ export function createApp(options: AppOptions = {}) {
           ...user,
           verified: Boolean(user.verified),
           isOperator: Boolean(user.isOperator),
+          charterAccepted: hasAcceptedCharter(user.id),
         };
     }
     next();
   });
-  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+  const requireAuthenticated = (req: AuthRequest, _res: Response, next: NextFunction) =>
     req.user
       ? next()
       : next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : next();
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
-      req.user?.role === required
-        ? next()
-        : next(new HttpError(403, "Недостаточно прав для этого действия."));
+      !req.user
+        ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+        : !hasAcceptedCharter(req.user.id)
+          ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+          : req.user.role === required
+            ? next()
+            : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const requireMarketplaceUser = (
     req: AuthRequest,
     _res: Response,
     next: NextFunction,
   ) =>
-    isMarketplaceUser(req.user?.role)
-      ? next()
-      : next(new HttpError(403, "Недостаточно прав для этого действия."));
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : isMarketplaceUser(req.user.role)
+          ? next()
+          : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const authLimiter = rateLimit({
     windowMs: 15 * 60_000,
     limit: 30,
     message: { error: "Слишком много попыток. Попробуйте через 15 минут." },
+  });
+  const emailCodeLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Слишком много запросов кода. Попробуйте позже." },
   });
   function startSession(res: Response, userId: string) {
     if (isBlocked(store, userId))
@@ -309,6 +360,7 @@ export function createApp(options: AppOptions = {}) {
       ...user,
       verified: Boolean(user.verified),
       isOperator: Boolean(user.isOperator),
+      charterAccepted: hasAcceptedCharter(userId),
     };
   }
   function accessibleOrder(id: string, user: User): Order {
@@ -405,6 +457,306 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/auth/me", (req: AuthRequest, res) =>
     res.json({ user: req.user ?? null }),
   );
+  app.get("/api/auth/providers", (_req, res) =>
+    res.json({
+      emailCode: Boolean(sendEmailCode && emailCodePepper),
+      telegram: Boolean(telegramBotToken && telegramBotUsername),
+      telegramBotUsername: telegramBotToken && telegramBotUsername ? telegramBotUsername : null,
+      google: Boolean(googleClientId && googleClientSecret),
+    }),
+  );
+  app.get("/api/auth/identities", requireUser, (req: AuthRequest, res) =>
+    res.json({
+      providers: store
+        .all<{ provider: string }>("SELECT provider FROM auth_identities WHERE userId=?", req.user!.id)
+        .map((item) => item.provider),
+    }),
+  );
+  function createOAuthState(provider: "telegram" | "google", nonce: string, verifier: string, userId?: string) {
+    const state = randomBytes(32).toString("base64url");
+    store.run("DELETE FROM oauth_states WHERE expiresAt<?", now());
+    store.run(
+      "INSERT INTO oauth_states (stateHash,provider,nonce,verifier,userId,expiresAt,createdAt) VALUES (?,?,?,?,?,?,?)",
+      digest(state),
+      provider,
+      nonce,
+      verifier,
+      userId ?? null,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      now(),
+    );
+    return state;
+  }
+  app.post("/api/auth/telegram/prepare", authLimiter, (req: AuthRequest, res) => {
+    if (!telegramBotToken || !telegramBotUsername)
+      throw new HttpError(404, "Вход через Telegram пока не настроен.");
+    if (req.user && !hasAcceptedCharter(req.user.id))
+      throw new HttpError(428, "Сначала примите правила использования Blizu.");
+    const state = createOAuthState("telegram", "", "", req.user?.id);
+    res.cookie("blizu_telegram_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/telegram",
+    });
+    res.json({
+      botUsername: telegramBotUsername,
+      authUrl: appOrigin + "/api/auth/telegram/callback?state=" + encodeURIComponent(state),
+    });
+  });
+  app.get("/api/auth/telegram/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    const cookieState = req.cookies.blizu_telegram_state;
+    res.clearCookie("blizu_telegram_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/telegram",
+    });
+    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+      throw new HttpError(400, "Проверка входа Telegram не пройдена. Повторите попытку.");
+    const pending = store.get<{ provider: string; userId: string | null; expiresAt: string }>(
+      "SELECT provider,userId,expiresAt FROM oauth_states WHERE stateHash=?",
+      digest(state),
+    );
+    if (!pending || pending.provider !== "telegram" || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Telegram истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    let identity;
+    try {
+      identity = verifyTelegramLoginData(req.query as Record<string, unknown>, telegramBotToken);
+    } catch {
+      throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.");
+    }
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Telegram войдите в исходный аккаунт.");
+      if (linked && linked.userId !== pending.userId)
+        throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
+      const currentTelegram = store.get<{ providerUserId: string }>(
+        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='telegram'",
+        pending.userId,
+      );
+      if (currentTelegram && currentTelegram.providerUserId !== identity.id)
+        throw new HttpError(409, "К аккаунту уже привязан другой Telegram.");
+      store.run(
+        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+        identity.id,
+        pending.userId,
+        now(),
+      );
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
+    }
+    if (linked) {
+      startSession(res, linked.userId);
+      return res.redirect(appOrigin);
+    }
+    const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
+    const existingEmail = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", email);
+    if (existingEmail)
+      throw new HttpError(409, "Не удалось создать аккаунт Telegram. Обратитесь в поддержку.");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name || "Пользователь Telegram",
+        email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+        identity.id,
+        id,
+        now(),
+      );
+    });
+    startSession(res, id);
+    res.redirect(appOrigin);
+  });
+  function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const params = new URLSearchParams({
+      client_id: googleClientId,
+      redirect_uri: googleRedirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
+  }
+  function beginGoogleLogin(res: Response) {
+    if (!googleClientId || !googleClientSecret)
+      throw new HttpError(404, "Вход через Google пока не настроен.");
+    const nonce = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const state = createOAuthState("google", nonce, verifier);
+    res.cookie("blizu_google_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/google",
+    });
+    res.redirect(googleAuthorizeUrl(state, nonce, verifier));
+  }
+  app.get("/api/auth/google/start", authLimiter, (_req, res) => beginGoogleLogin(res));
+  app.post("/api/auth/google/link", authLimiter, requireUser, (req: AuthRequest, res) => {
+    if (!googleClientId || !googleClientSecret)
+      throw new HttpError(404, "Вход через Google пока не настроен.");
+    const nonce = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const state = createOAuthState("google", nonce, verifier, req.user!.id);
+    res.cookie("blizu_google_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/google",
+    });
+    res.json({ url: googleAuthorizeUrl(state, nonce, verifier) });
+  });
+  app.get("/api/auth/google/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    const cookieState = req.cookies.blizu_google_state;
+    res.clearCookie("blizu_google_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/google",
+    });
+    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+      throw new HttpError(400, "Проверка входа Google не пройдена. Повторите попытку.");
+    const pending = store.get<{ nonce: string; verifier: string; userId: string | null; expiresAt: string }>(
+      "SELECT nonce,verifier,userId,expiresAt FROM oauth_states WHERE stateHash=? AND provider='google'",
+      digest(state),
+    );
+    if (!pending || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Google истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    if (req.query.error || typeof req.query.code !== "string")
+      throw new HttpError(401, "Вход через Google был отменён или не завершён.");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: googleClientId,
+        client_secret: googleClientSecret,
+        redirect_uri: googleRedirectUri,
+        grant_type: "authorization_code",
+        code_verifier: pending.verifier,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!tokenResponse.ok)
+      throw new HttpError(401, "Google не подтвердил вход. Повторите попытку.");
+    const tokenData = await tokenResponse.json() as { id_token?: string };
+    if (!tokenData.id_token)
+      throw new HttpError(401, "Google не вернул подтверждение личности.");
+    let identity;
+    try {
+      identity = await verifyGoogleIdToken(tokenData.id_token, googleClientId, pending.nonce);
+    } catch {
+      throw new HttpError(401, "Не удалось проверить данные аккаунта Google.");
+    }
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='google' AND providerUserId=?",
+      identity.sub,
+    );
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Google войдите в исходный аккаунт.");
+      if (linked && linked.userId !== pending.userId)
+        throw new HttpError(409, "Этот Google уже привязан к другому аккаунту.");
+      const currentGoogle = store.get<{ providerUserId: string }>(
+        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='google'",
+        pending.userId,
+      );
+      if (currentGoogle && currentGoogle.providerUserId !== identity.sub)
+        throw new HttpError(409, "К аккаунту уже привязан другой Google.");
+      const emailOwner = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", identity.email);
+      if (emailOwner && emailOwner.id !== pending.userId)
+        throw new HttpError(409, "Этот Google email уже используется другим аккаунтом. Автоматическое объединение запрещено.");
+      store.run(
+        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        pending.userId,
+        now(),
+      );
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
+    }
+    if (linked) {
+      startSession(res, linked.userId);
+      return res.redirect(appOrigin);
+    }
+    if (store.get("SELECT id FROM users WHERE email=?", identity.email))
+      return res.redirect(appOrigin + "/?auth_error=google_email_exists");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name,
+        identity.email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        id,
+        now(),
+      );
+    });
+    startSession(res, id);
+    res.redirect(appOrigin);
+  });
+  app.get("/api/auth/charter", (_req, res) =>
+    res.json({
+      version: charterVersion,
+      title: "Правила использования Blizu",
+      summary: [
+        "Blizu помогает пользователям находить местные товары и услуги и связываться друг с другом.",
+        "Пользователи самостоятельно проверяют исполнителей, согласуют условия и отвечают за свои договорённости.",
+        "Оплата и возвраты происходят напрямую между сторонами; Blizu не принимает и не переводит деньги.",
+        "Нельзя размещать незаконный, вводящий в заблуждение или нарушающий права других людей контент.",
+        "Команда Blizu может ограничивать доступ и скрывать материалы при нарушении правил.",
+      ],
+      notice: "Это краткое описание для тестирования механизма согласия, а не утверждённый юридический документ. Полный текст правил и политики конфиденциальности необходимо согласовать до Production.",
+    }),
+  );
+  app.post("/api/auth/charter/accept", requireAuthenticated, (req: AuthRequest, res) => {
+    const input = z.object({ version: z.string().min(1).max(40) }).parse(req.body);
+    if (input.version !== charterVersion)
+      throw new HttpError(409, "Версия правил изменилась. Обновите страницу и повторите попытку.");
+    store.run(
+      "INSERT OR IGNORE INTO charter_acceptances (userId,version,acceptedAt) VALUES (?,?,?)",
+      req.user!.id,
+      charterVersion,
+      now(),
+    );
+    res.json({ ok: true, version: charterVersion, accepted: true });
+  });
   const profileDetails = (userId: string) =>
     store.get<ProfileDetails>(
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
@@ -487,6 +839,92 @@ export function createApp(options: AppOptions = {}) {
       now(),
     );
     res.status(201).json({ user: startSession(res, id) });
+  });
+  app.post("/api/auth/email/start", emailCodeLimiter, async (req, res) => {
+    if (!sendEmailCode || !emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+    }).parse(req.body);
+    const previous = store.get<{ createdAt: string }>(
+      "SELECT createdAt FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (previous && Date.now() - Date.parse(previous.createdAt) < 60_000)
+      throw new HttpError(429, "Подождите минуту перед повторной отправкой кода.");
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = createHmac("sha256", emailCodePepper)
+      .update(`${input.email}:${code}`)
+      .digest("hex");
+    store.run("DELETE FROM email_login_codes WHERE email=? OR expiresAt<?", input.email, now());
+    store.run(
+      "INSERT INTO email_login_codes (email,codeHash,expiresAt,attempts,createdAt) VALUES (?,?,?,?,?)",
+      input.email,
+      codeHash,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      0,
+      now(),
+    );
+    try {
+      await sendEmailCode(input.email, code);
+    } catch {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(503, "Не удалось отправить код. Попробуйте позже.");
+    }
+    res.json({ ok: true, message: "Если адрес доступен, код отправлен." });
+  });
+  app.post("/api/auth/email/verify", authLimiter, async (req, res) => {
+    if (!emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      code: z.string().regex(/^\d{6}$/),
+    }).parse(req.body);
+    const record = store.get<{ codeHash: string; expiresAt: string; attempts: number }>(
+      "SELECT codeHash,expiresAt,attempts FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (!record || record.expiresAt <= now() || record.attempts >= 5) {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    const expected = Buffer.from(record.codeHash, "hex");
+    const actual = Buffer.from(
+      createHmac("sha256", emailCodePepper).update(`${input.email}:${input.code}`).digest("hex"),
+      "hex",
+    );
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      const attempts = record.attempts + 1;
+      if (attempts >= 5)
+        store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      else
+        store.run("UPDATE email_login_codes SET attempts=? WHERE email=?", attempts, input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    let user = store.get<User>("SELECT * FROM users WHERE email=?", input.email);
+    store.transaction(() => {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      if (!user) {
+        const id = randomUUID();
+        store.run(
+          "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+          id,
+          "Пользователь",
+          input.email,
+          `${randomBytes(16).toString("hex")}:${randomBytes(64).toString("hex")}`,
+          "Будва",
+          "customer",
+          "",
+          1,
+          now(),
+        );
+        user = store.get<User>("SELECT * FROM users WHERE id=?", id);
+      } else {
+        store.run("UPDATE users SET verified=1 WHERE id=?", user.id);
+      }
+    });
+    if (!user) throw new HttpError(500, "Не удалось создать аккаунт.");
+    res.json({ user: startSession(res, user.id) });
   });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     const input = z
@@ -655,6 +1093,7 @@ export function createApp(options: AppOptions = {}) {
     res.json(findListings(req.query));
   });
   app.get("/api/listings/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<Record<string, unknown>>(
       `${listingsSelect} WHERE l.id=?`,
       String(req.params.id),
@@ -667,8 +1106,8 @@ export function createApp(options: AppOptions = {}) {
     const ownerBlocked = isBlocked(store, String(item.providerId));
     if (
       (hidden || ownerBlocked) &&
-      req.user?.id !== item.providerId &&
-      !req.user?.isOperator
+      member?.id !== item.providerId &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Предложение не найдено.");
     const listingContact =
@@ -696,7 +1135,7 @@ export function createApp(options: AppOptions = {}) {
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           providerVerified: Boolean(item.providerVerified),
-          ...(req.user?.id === item.providerId || req.user?.isOperator
+          ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
                 ownerBlocked,
@@ -772,6 +1211,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.get("/api/listing-images/:id/:file", async (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const id = String(req.params.id),
       file = String(req.params.file);
     if (!isListingImageFile(file))
@@ -790,8 +1230,8 @@ export function createApp(options: AppOptions = {}) {
     if (
       !item ||
       (!item.visible &&
-        !req.user?.isOperator &&
-        req.user?.id !== item.providerId) ||
+        !member?.isOperator &&
+        member?.id !== item.providerId) ||
       !(JSON.parse(item.photos) as string[]).includes(
         `/api/listing-images/${id}/${file}`,
       )
@@ -1004,6 +1444,7 @@ export function createApp(options: AppOptions = {}) {
     res.status(201).json({ id });
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<ServiceRequest>(
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
@@ -1011,16 +1452,16 @@ export function createApp(options: AppOptions = {}) {
     if (!item) throw new HttpError(404, "Заявка не найдена.");
     if (
       isBlocked(store, item.customerId) &&
-      req.user?.role !== "arbiter" &&
-      !req.user?.isOperator
+      member?.role !== "arbiter" &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Заявка недоступна.");
     const canSeeAll =
-      req.user?.id === item.customerId || req.user?.role === "arbiter";
-    const offers = req.user
+      member?.id === item.customerId || member?.role === "arbiter";
+    const offers = member
       ? store.all<Offer>(
-          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${req.user.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
-          ...(canSeeAll ? [item.id] : [item.id, req.user.id]),
+          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${member!.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
+          ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
     res.json({ item, offers });

@@ -6,6 +6,7 @@ import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { ErrorState, Field, FormError, Loading } from "./ui";
+import { TelegramLoginWidget } from "./TelegramLoginWidget";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
@@ -42,8 +43,9 @@ export function ProfileEditor({ user }: { user: User }) {
             <span>
               <Mail size={15} /> {tr("Почта для входа")}
             </span>
-            <strong>{user.email}</strong>
+            <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
+          <LinkedAccounts />
           <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
@@ -56,6 +58,63 @@ export function ProfileEditor({ user }: { user: User }) {
           </Field>
         </div>
       </section>
+    </div>
+  );
+}
+
+function LinkedAccounts() {
+  const tr = useUiText();
+  const toast = useToast();
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
+  const linked = useQuery({
+    queryKey: ["auth-identities"],
+    queryFn: () => api<{ providers: string[] }>("/auth/identities"),
+    retry: false,
+  });
+  const active = linked.data?.providers ?? [];
+  if (!providers.data || linked.isPending || (!providers.data.google && !providers.data.telegram)) return null;
+  return (
+    <div className="profile-linked-auth">
+      <strong>{tr("Способы входа")}</strong>
+      {active.includes("google") ? (
+        <span>{tr("Google подключён")}</span>
+      ) : providers.data.google ? (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={linkingGoogle}
+          onClick={async () => {
+            setLinkingGoogle(true);
+            try {
+              const result = await api<{ url: string }>("/auth/google/link", {
+                method: "POST",
+                body: json({}),
+              });
+              window.location.assign(result.url);
+            } catch (error) {
+              toast((error as Error).message, "error");
+              setLinkingGoogle(false);
+            }
+          }}
+        >
+          {linkingGoogle ? tr("Подключаем…") : tr("Привязать Google")}
+        </button>
+      ) : null}
+      {active.includes("telegram") ? (
+        <span>{tr("Telegram подключён")}</span>
+      ) : providers.data.telegram && providers.data.telegramBotUsername ? (
+        <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+      ) : null}
     </div>
   );
 }
