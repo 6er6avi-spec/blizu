@@ -1072,3 +1072,12 @@
     font-size: 11px;
   }
 }
+
+
+/* Mobile publication forms: give paired fields enough room to read and edit. */
+@media (max-width: 760px) {
+  .publication-modal .form-row {
+    flex-direction: column;
+    gap: 14px;
+  }
+}
