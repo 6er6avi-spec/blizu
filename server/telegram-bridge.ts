@@ -1,0 +1,131 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { Express, NextFunction, Response } from "express";
+import type { AuthRequest } from "./app.js";
+import type { Store } from "./db.js";
+import { now } from "./db.js";
+import { HttpError } from "./errors.js";
+import {
+  parseTelegramPrivateTextUpdate,
+  parseTelegramStartToken,
+  verifyTelegramWebhookSecret,
+} from "./telegram-messenger.js";
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export function registerTelegramBridge(
+  app: Express,
+  store: Store,
+  requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
+  options: { botToken: string; botUsername: string; webhookSecret: string; origin: string },
+) {
+  store.db.exec(`
+    CREATE TABLE IF NOT EXISTS telegram_chat_links (
+      userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      chatId TEXT NOT NULL UNIQUE,
+      telegramUserId TEXT NOT NULL,
+      username TEXT NOT NULL DEFAULT '',
+      linkedAt TEXT NOT NULL,
+      consentAt TEXT NOT NULL,
+      revokedAt TEXT
+    );
+    CREATE TABLE IF NOT EXISTS telegram_link_tokens (
+      tokenHash TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expiresAt TEXT NOT NULL,
+      consumedAt TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS telegram_link_tokens_expiry ON telegram_link_tokens(expiresAt);
+    CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
+      updateId INTEGER PRIMARY KEY,
+      receivedAt TEXT NOT NULL
+    );
+  `);
+
+  app.get("/api/messaging/telegram/status", requireUser, (req: AuthRequest, res) => {
+    const link = store.get<{ username: string; linkedAt: string }>(
+      "SELECT username,linkedAt FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
+      req.user!.id,
+    );
+    res.json({ connected: !!link, username: link?.username || null, linkedAt: link?.linkedAt || null });
+  });
+
+  app.post("/api/messaging/telegram/link", requireUser, (req: AuthRequest, res) => {
+    if (!options.botToken || !options.botUsername)
+      throw new HttpError(503, "Подключение Telegram временно недоступно.");
+    const token = randomBytes(32).toString("base64url");
+    const at = now();
+    store.transaction(() => {
+      store.run("DELETE FROM telegram_link_tokens WHERE expiresAt<=? OR consumedAt IS NOT NULL", at);
+      store.run(
+        "INSERT INTO telegram_link_tokens (tokenHash,userId,expiresAt,createdAt) VALUES (?,?,?,?)",
+        hash(token), req.user!.id, new Date(Date.now() + 10 * 60_000).toISOString(), at,
+      );
+    });
+    res.json({ url: `https://t.me/${options.botUsername}?start=${token}`, expiresInSeconds: 600 });
+  });
+
+  app.delete("/api/messaging/telegram/link", requireUser, (req: AuthRequest, res) => {
+    store.transaction(() => {
+      store.run("UPDATE telegram_chat_links SET revokedAt=? WHERE userId=? AND revokedAt IS NULL", now(), req.user!.id);
+      store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
+    });
+    res.json({ ok: true, connected: false });
+  });
+
+  app.post("/api/webhooks/telegram", (req, res) => {
+    if (!verifyTelegramWebhookSecret(req.get("x-telegram-bot-api-secret-token"), options.webhookSecret)) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const update = parseTelegramPrivateTextUpdate(req.body);
+    if (!update) { res.sendStatus(200); return; }
+    const startToken = parseTelegramStartToken(update.text);
+    if (!startToken || update.chatId !== update.fromId) { res.sendStatus(200); return; }
+    let linkedUserId: string | null = null;
+    let alreadyProcessed = false;
+    try {
+      store.transaction(() => {
+        const inserted = store.run(
+          "INSERT OR IGNORE INTO telegram_webhook_updates (updateId,receivedAt) VALUES (?,?)",
+          update.updateId, now(),
+        );
+        if (!inserted.changes) { alreadyProcessed = true; return; }
+        const pending = store.get<{ userId: string }>(
+          "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
+          hash(startToken), now(),
+        );
+        if (!pending) return;
+        const current = store.get<{ userId: string }>(
+          "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL",
+          update.chatId,
+        );
+        if (current && current.userId !== pending.userId) return;
+        const at = now();
+        store.run("UPDATE telegram_link_tokens SET consumedAt=? WHERE tokenHash=? AND consumedAt IS NULL", at, hash(startToken));
+        store.run(
+          `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
+           VALUES (?,?,?,?,?,?,NULL)
+           ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
+             username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
+          pending.userId, update.chatId, update.fromId,
+          typeof (req.body as any)?.message?.from?.username === "string" ? (req.body as any).message.from.username.slice(0,64) : "",
+          at, at,
+        );
+        linkedUserId = pending.userId;
+      });
+    } catch {
+      res.sendStatus(200);
+      return;
+    }
+    if (linkedUserId && options.botToken) {
+      void fetch(`https://api.telegram.org/bot${options.botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: update.chatId, text: "Telegram подключён к Blizu. Теперь вы можете получать уведомления о сообщениях." }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => undefined);
+    }
+    res.sendStatus(200);
+  });
+}
