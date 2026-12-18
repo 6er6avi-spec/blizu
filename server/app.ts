@@ -1530,6 +1530,12 @@ export function createApp(options: AppOptions = {}) {
           "INSERT OR IGNORE INTO conversation_contexts VALUES (?,'request',?), (?,'offer',?)",
           conversationId,item.id,conversationId,id,
         );
+        store.run(
+          `INSERT INTO conversation_messages
+            (id,conversationId,authorId,text,createdAt,sourceType,sourceId)
+           VALUES (?,?,?,?,?,'offer_message',?)`,
+          `offer-message:${id}`,conversationId,req.user!.id,input.message,at,id,
+        );
         store.notify(
           item.customerId,
           `${req.user!.name} откликнулся на «${item.title}»`,
@@ -1664,7 +1670,10 @@ export function createApp(options: AppOptions = {}) {
         order.id,
       ),
       messages: store.all(
-        "SELECT m.*,u.name authorName FROM messages m JOIN users u ON u.id=m.authorId WHERE orderId=? ORDER BY m.createdAt,m.rowid",
+        `SELECT m.id,m.orderId,m.authorId,m.text,m.createdAt,u.name authorName
+         FROM conversation_messages m JOIN users u ON u.id=m.authorId
+         JOIN conversation_orders co ON co.conversationId=m.conversationId
+         WHERE co.orderId=? ORDER BY m.createdAt,m.id`,
         order.id,
       ),
       incident:
