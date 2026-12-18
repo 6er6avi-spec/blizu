@@ -64,6 +64,7 @@ export function registerTelegramBridge(
     const at = now();
     store.transaction(() => {
       store.run("DELETE FROM telegram_link_tokens WHERE expiresAt<=? OR consumedAt IS NOT NULL", at);
+      store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
       store.run(
         "INSERT INTO telegram_link_tokens (tokenHash,userId,expiresAt,createdAt) VALUES (?,?,?,?)",
         hash(token), req.user!.id, new Date(Date.now() + 10 * 60_000).toISOString(), at,
@@ -93,6 +94,7 @@ export function registerTelegramBridge(
     let replyConversationId: string | null = null;
     try {
       store.transaction(() => {
+        store.run("DELETE FROM telegram_webhook_updates WHERE receivedAt<?", new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString());
         const inserted = store.run(
           "INSERT OR IGNORE INTO telegram_webhook_updates (updateId,receivedAt) VALUES (?,?)",
           update.updateId, now(),
