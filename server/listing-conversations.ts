@@ -82,7 +82,7 @@ export function registerConversationRoutes(
        LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId
        LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId
        ORDER BY c.updatedAt DESC,c.id DESC LIMIT 100`,
-      id,id,id,
+      id,id,
     );
     res.json({items});
   });
