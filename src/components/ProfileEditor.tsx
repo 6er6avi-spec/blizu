@@ -46,6 +46,7 @@ export function ProfileEditor({ user }: { user: User }) {
             <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
           <LinkedAccounts />
+          <PasswordChange />
           <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
@@ -319,5 +320,53 @@ function ProfileForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function PasswordChange() {
+  const tr = useUiText();
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <div className="profile-password-change">
+      <strong>{tr("Изменить пароль")}</strong>
+      <Field label={tr("Новый пароль")} hint={tr("Не меньше 10 символов.")}>
+        <input
+          type="password"
+          autoComplete="new-password"
+          minLength={10}
+          maxLength={128}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder={tr("Новый пароль")}
+        />
+      </Field>
+      {error && <FormError message={error} />}
+      <button
+        type="button"
+        className="button secondary"
+        disabled={pending || password.length < 10}
+        onClick={async () => {
+          setPending(true);
+          setError("");
+          try {
+            await api("/profile/password", {
+              method: "POST",
+              body: json({ password }),
+            });
+            setPassword("");
+            toast(tr("Пароль обновлён."), "success");
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        {pending ? tr("Сохраняем…") : tr("Сохранить новый пароль")}
+      </button>
+    </div>
   );
 }
