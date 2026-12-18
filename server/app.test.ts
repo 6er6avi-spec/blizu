@@ -1194,6 +1194,12 @@ test("request → private offer → atomic selection → order, contacts and ser
       ),
       "order messages must appear in the unified conversation history",
     );
+    assert.ok(
+      unifiedHistory.some((entry: { text: string }) =>
+        entry.text === "Заменю смеситель, инструменты привезу с собой.",
+      ),
+      "the original offer text must be retained in the same conversation",
+    );
     await customer
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "completed" })
