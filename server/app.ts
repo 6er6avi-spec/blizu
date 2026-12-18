@@ -1603,13 +1603,9 @@ export function createApp(options: AppOptions = {}) {
           "INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
           `order:${id}`,item.customerId,at,`order:${id}`,offer.providerId,at,
         );
-        store.run(
-          "INSERT INTO conversation_contexts VALUES (?,'order',?)",
-          `order:${id}`,id,
-        );
       }
       store.run(
-        "INSERT INTO conversation_contexts VALUES (?,'order',?)",
+        "INSERT OR IGNORE INTO conversation_contexts VALUES (?,'order',?)",
         hasOfferConversation ? conversationId : `order:${id}`,id,
       );
       store.run(
