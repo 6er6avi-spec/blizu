@@ -79,6 +79,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [authOpen, setAuthOpen] = useState(false);
+  const [googleEmailExists, setGoogleEmailExists] = useState(false);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [create, setCreate] = useState<{
     kind: CreateKind;
@@ -198,8 +199,10 @@ export default function App() {
     const authError = params.get("auth_error");
     if (!auth && !authError) return;
     if (auth === "linked") toast(tr("Способ входа успешно подключён."), "success");
-    if (authError === "google_email_exists")
-      toast(tr("Этот Google email уже зарегистрирован. Войдите прежним способом и привяжите Google в профиле."), "error");
+    if (authError === "google_email_exists") {
+      setGoogleEmailExists(true);
+      setAuthOpen(true);
+    }
     params.delete("auth");
     params.delete("auth_error");
     navigate(
@@ -627,8 +630,10 @@ export default function App() {
       {authOpen && (
         <AuthModal
           demo={!!meta?.demo}
+          googleEmailExists={googleEmailExists}
           onClose={() => {
             setAuthOpen(false);
+            setGoogleEmailExists(false);
             intent.current = null;
           }}
           onSuccess={() => {
