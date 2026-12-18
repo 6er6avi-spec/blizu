@@ -102,10 +102,10 @@ export function registerTelegramBridge(
 
   app.delete("/api/messaging/telegram/link", requireUser, (req: AuthRequest, res) => {
     store.transaction(() => {
+      store.run("DELETE FROM telegram_conversation_choices WHERE chatId IN (SELECT chatId FROM telegram_chat_links WHERE userId=?)", req.user!.id);
+      store.run("DELETE FROM telegram_active_conversations WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_chat_links WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
-      store.run("DELETE FROM telegram_active_conversations WHERE userId=?", req.user!.id);
-      store.run("DELETE FROM telegram_conversation_choices WHERE chatId IN (SELECT chatId FROM telegram_chat_links WHERE userId=?)", req.user!.id);
     });
     res.json({ ok: true, connected: false });
   });
