@@ -1180,6 +1180,20 @@ test("request → private offer → atomic selection → order, contacts and ser
       (await arbiter.get(`/api/orders/${orderId}`)).body.messages[0].text,
       "Спасибо, буду ждать мастера к 12.",
     );
+    const unifiedThreads = (await customer.get("/api/conversations").expect(200)).body.items;
+    const selectedThread = unifiedThreads.find(
+      (thread: { id: string }) => thread.id === `request:${id}:${"demo-provider"}`,
+    );
+    assert.ok(selectedThread, "accepted offer continues its own request conversation");
+    const unifiedHistory = (
+      await customer.get(`/api/conversations/${selectedThread.id}`).expect(200)
+    ).body.messages;
+    assert.ok(
+      unifiedHistory.some((entry: { text: string }) =>
+        entry.text === "Спасибо, буду ждать мастера к 12.",
+      ),
+      "order messages must appear in the unified conversation history",
+    );
     await customer
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "completed" })
