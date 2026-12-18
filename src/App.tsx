@@ -638,6 +638,7 @@ export default function App() {
           }}
           onSuccess={() => {
             setAuthOpen(false);
+            setGoogleEmailExists(false);
             intent.current?.();
             intent.current = null;
           }}
