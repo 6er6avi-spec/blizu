@@ -760,7 +760,17 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 Новый пароль|New password|Nova lozinka
 Сохранить новый пароль|Save new password|Sačuvaj novu lozinku
 Сохраняем…|Saving…|Čuvanje…
-Пароль обновлён.|Password updated.|Lozinka je ažurirana.`;
+Пароль обновлён.|Password updated.|Lozinka je ažurirana.
+Переписки Blizu в Telegram|Blizu chats in Telegram|Blizu razgovori na Telegramu
+Проверяем подключение…|Checking connection…|Provjera povezivanja…
+Не удалось проверить подключение Telegram.|Could not check the Telegram connection.|Nije moguće provjeriti Telegram vezu.
+Telegram подключён для переписок|Telegram connected for chats|Telegram je povezan za razgovore
+Получайте сообщения Blizu в Telegram и отвечайте прямо из мессенджера.|Receive Blizu messages in Telegram and reply directly from the messenger.|Primajte Blizu poruke na Telegramu i odgovarajte direktno iz aplikacije.
+Подключить Telegram|Connect Telegram|Poveži Telegram
+Отключить Telegram|Disconnect Telegram|Prekini vezu s Telegramom
+Отключаем…|Disconnecting…|Prekidanje veze…
+Создаём ссылку…|Creating link…|Kreiranje veze…
+Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {
