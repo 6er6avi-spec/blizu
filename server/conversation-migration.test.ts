@@ -127,7 +127,15 @@ test("unified conversation migration preserves listing and order history and iso
         "SELECT COUNT(*) n FROM conversation_messages WHERE conversationId=?",
         otherThread,
       )?.n,
-      0,
+      1,
+      "the other provider has only their own offer message, not the selected order history",
+    );
+    assert.equal(
+      store.get<{ text: string }>(
+        "SELECT text FROM conversation_messages WHERE conversationId=?",
+        otherThread,
+      )?.text,
+      "I can also do this job",
     );
 
     const before = store.get<{ n: number }>(
