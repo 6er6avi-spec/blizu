@@ -46,7 +46,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       connected: true, username: "test_member",
       linkedAt: status.body.linkedAt,
     });
-    assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'")?.userId, "demo-customer");
+    assert.equal(store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='777001'")?.userId, "demo-customer");
     await agent.delete("/api/messaging/telegram/link").send({}).expect(200);
     assert.equal((await agent.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
