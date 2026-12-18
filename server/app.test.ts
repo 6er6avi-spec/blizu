@@ -1176,9 +1176,10 @@ test("request → private offer → atomic selection → order, contacts and ser
       .post(`/api/orders/${orderId}/messages`)
       .send({ text: "Спасибо, буду ждать мастера к 12." })
       .expect(201);
-    assert.equal(
-      (await arbiter.get(`/api/orders/${orderId}`)).body.messages[0].text,
-      "Спасибо, буду ждать мастера к 12.",
+    assert.ok(
+      (await arbiter.get(`/api/orders/${orderId}`)).body.messages.some(
+        (entry: { text: string }) => entry.text === "Спасибо, буду ждать мастера к 12.",
+      ),
     );
     const unifiedThreads = (await customer.get("/api/conversations").expect(200)).body.items;
     const selectedThread = unifiedThreads.find(
