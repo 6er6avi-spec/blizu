@@ -981,7 +981,6 @@ export function createApp(options: AppOptions = {}) {
     botToken: telegramBotToken,
     botUsername: telegramBotUsername,
     webhookSecret: options.telegramWebhookSecret ?? "",
-    origin: appOrigin,
   });
 
   function findListings(query: unknown) {
