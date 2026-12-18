@@ -999,3 +999,30 @@
   color: var(--muted, #66746f);
   font-size: 0.9rem;
 }
+
+
+/* Mobile workspace navigation: keep labels readable without squeezing tabs. */
+@media (max-width: 760px) {
+  .workspace-page .workspace-nav {
+    display: flex;
+    justify-content: flex-start;
+    gap: 6px;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .workspace-page .workspace-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace-page .workspace-nav > a {
+    flex: 0 0 auto;
+    min-width: max-content;
+    min-height: 44px;
+    padding-inline: 12px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    scroll-snap-align: start;
+  }
+}
