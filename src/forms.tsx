@@ -105,7 +105,7 @@ export function AuthModal({
           : tr("Присоединяйтесь к своим людям в Черногории.")}
       </p>
       {googleEmailExists && mode === "login" && (
-        <div className="form-notice" role="alert">
+        <div className="form-error" role="alert">
           {tr("Этот email уже зарегистрирован. Войдите по паролю или по коду из письма, затем привяжите Google в профиле.")}
         </div>
       )}
