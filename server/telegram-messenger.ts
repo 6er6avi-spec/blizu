@@ -5,6 +5,7 @@ export type TelegramPrivateTextUpdate = {
   chatId: string;
   fromId: string;
   text: string;
+  replyToMessageId: number | null;
 };
 
 function constantTimeTextEqual(actual: string, expected: string) {
@@ -50,6 +51,9 @@ export function parseTelegramPrivateTextUpdate(
     chatId: String(chatData.id),
     fromId: String(fromData.id),
     text,
+    replyToMessageId: item.reply_to_message && typeof item.reply_to_message === "object" && Number.isSafeInteger((item.reply_to_message as Record<string, unknown>).message_id)
+      ? Number((item.reply_to_message as Record<string, unknown>).message_id)
+      : null,
   };
 }
 
