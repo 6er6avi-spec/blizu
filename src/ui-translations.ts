@@ -753,7 +753,14 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 Включить слайд-шоу|Play slideshow|Pokreni projekciju
 Предыдущее фото|Previous photo|Prethodna fotografija
 Следующее фото|Next photo|Sljedeća fotografija
-Фото {0} из {1}.|Photo {0} of {1}.|Fotografija {0} od {1}.`;
+Фото {0} из {1}.|Photo {0} of {1}.|Fotografija {0} od {1}.
+Этот email уже зарегистрирован. Войдите по паролю или по коду из письма, затем привяжите Google в профиле.|This email is already registered. Sign in with your password or an email code, then link Google in your profile.|Ova email adresa je već registrovana. Prijavite se lozinkom ili kodom iz emaila, a zatim povežite Google u profilu.
+Забыли пароль?|Forgot password?|Zaboravili ste lozinku?
+Изменить пароль|Change password|Promijenite lozinku
+Новый пароль|New password|Nova lozinka
+Сохранить новый пароль|Save new password|Sačuvaj novu lozinku
+Сохраняем…|Saving…|Čuvanje…
+Пароль обновлён.|Password updated.|Lozinka je ažurirana.`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {
