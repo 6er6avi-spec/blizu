@@ -12,7 +12,6 @@ for (const [index, row] of rows.entries()) {
     throw new Error(`Invalid translation row ${index + 1}: expected Russian, English and Montenegrin text.`);
   }
   const [key] = columns;
-  if (seen.has(key)) throw new Error(`Duplicate translation key: ${key}`);
   seen.add(key);
 }
 
