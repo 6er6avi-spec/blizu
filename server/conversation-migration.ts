@@ -43,7 +43,7 @@ export function migrateUnifiedConversations(db: DatabaseSync): void {
         authorId TEXT NOT NULL REFERENCES users(id),
         text TEXT NOT NULL,
         createdAt TEXT NOT NULL,
-        sourceType TEXT NOT NULL CHECK(sourceType IN ('listing_message','order_message')),
+        sourceType TEXT NOT NULL CHECK(sourceType IN ('listing_message','order_message','internal')),
         sourceId TEXT NOT NULL,
         orderId TEXT REFERENCES orders(id),
         UNIQUE(sourceType,sourceId)
