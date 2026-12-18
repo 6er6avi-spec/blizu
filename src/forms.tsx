@@ -41,10 +41,12 @@ export function AuthModal({
   demo,
   onClose,
   onSuccess,
+  googleEmailExists = false,
 }: {
   demo: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  googleEmailExists?: boolean;
 }) {
   const tr = useUiText();
   const toast = useToast();
@@ -102,6 +104,11 @@ export function AuthModal({
           ? tr("Ваши заказы, любимые мастера и полезные находки — здесь.")
           : tr("Присоединяйтесь к своим людям в Черногории.")}
       </p>
+      {googleEmailExists && mode === "login" && (
+        <div className="form-notice" role="alert">
+          {tr("Этот email уже зарегистрирован. Войдите по паролю или по коду из письма, затем привяжите Google в профиле.")}
+        </div>
+      )}
       {!emailCodeMode && <div className="segmented">
         <button
           className={mode === "login" ? "active" : ""}
@@ -328,7 +335,7 @@ export function AuthModal({
                 setError("");
               }}
             >
-              {tr("Войти по коду из письма")}
+              {tr("Забыли пароль?")}
             </button>
           )}
           {providers.data.google && (
