@@ -1,0 +1,137 @@
+/* Mobile readability pass: prioritize legible content over desktop-scale density. */
+@media (max-width: 760px) {
+  :root {
+    font-size: 15px;
+  }
+
+  body {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  p {
+    line-height: 1.55;
+  }
+
+  .button {
+    min-height: 46px;
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .small,
+  .order-card .small,
+  .timeline-item p,
+  .message > p,
+  .detail-meta,
+  .request-meta,
+  .request-card-content > p,
+  .request-card-footer > span:last-child,
+  .content-card > p,
+  .page-heading p,
+  .workspace-heading p,
+  .field > small,
+  .modal-description {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .field > span,
+  .field label,
+  .mobile-filter-selects label {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .field input,
+  .field select,
+  .field textarea,
+  .form-stack input,
+  .form-stack select,
+  .form-stack textarea {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  .request-card h3,
+  .workspace-order-main h3,
+  .content-card h3,
+  .timeline-item h3 {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .request-card,
+  .content-card,
+  .order-card,
+  .workspace-order-row {
+    overflow-wrap: anywhere;
+  }
+
+  .status-pill,
+  .status-badge,
+  .badge {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .listing-title {
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .listing-location,
+  .provider-line,
+  .listing-bottom .small {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .dashboard-stats div > span:last-child {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .dashboard-tabs > button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .active-filters,
+  .active-filters button {
+    font-size: 12px;
+  }
+
+  .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .table-scroll,
+  .table-responsive,
+  .data-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 390px) {
+  .discovery-catalog .market-grid:not(.market-list) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .discover-page .category-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .discover-page .category-tiles > button {
+    min-height: 64px;
+    padding: 9px 10px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+}

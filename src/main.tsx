@@ -19,6 +19,7 @@ import "./interface.css";
 import "./assistant.css";
 import "./desktop-marketplace.css";
 import "./category-tiles.css";
+import "./mobile-readability.css";
 import { MarketProvider } from "./market-state";
 import { registerServiceWorker } from "./pwa";
 const queryClient = new QueryClient({
