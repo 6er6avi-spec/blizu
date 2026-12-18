@@ -1,0 +1,33 @@
+name: PM-75 unified conversations validation
+
+on:
+  push:
+    branches:
+      - pm-75-unified-conversations
+  pull_request:
+    branches:
+      - Test
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: WebView compatibility
+        run: npm run check:webview
+      - name: Tests
+        run: npm test
