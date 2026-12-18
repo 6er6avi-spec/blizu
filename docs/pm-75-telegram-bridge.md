@@ -24,8 +24,9 @@ Implement the first external messenger adapter for unified Blizu conversations. 
 - When a participant sends a new internal conversation message, persist it first in `conversation_messages`.
 - If the recipient has an active Telegram link and has opted in, enqueue an outbound delivery record referencing the internal message ID and destination account.
 - A worker sends the text with Telegram Bot API `sendMessage`; persist Telegram message ID, status, attempts, and safe error metadata.
-- Incoming Telegram text is accepted only from a linked private chat. Resolve the linked Blizu user, then require exactly one active conversation/message context explicitly selected by the user. Never trust a conversation ID supplied in arbitrary Telegram text.
-- Preferred incoming UX: bot sends a signed, expiring reply button/deep link for a specific conversation; the opaque mapping is server-side and bound to the linked account. A user must choose a conversation before sending a reply. Do not guess based on most recent chat.
+- Incoming Telegram text is accepted only from a linked private chat. Resolve the linked Blizu user, then require exactly one active conversation explicitly selected by the user. Never trust a conversation ID supplied in arbitrary Telegram text.
+- Telegram commands: `/chats` lists up to 10 recent conversations available to that account; `/use N` selects one from a server-stored, 15-minute choice list; `/stop` clears the selection. Ordinary text is sent to the selected conversation. Replies to a mapped Blizu message continue to use that message's conversation, regardless of the current selection.
+- Do not guess a conversation based on recency. A missing or expired selection must prompt the user to choose again.
 - Store incoming messages in the same `conversation_messages` history with source metadata; notify the other participant through existing Blizu notification mechanisms.
 - Deduplicate Telegram updates by `update_id` and outbound sends by internal message ID. Webhook retries must not duplicate messages.
 

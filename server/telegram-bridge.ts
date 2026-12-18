@@ -12,6 +12,20 @@ import {
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
+async function sendTelegramText(botToken: string, chatId: string, text: string) {
+  if (!botToken) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // Telegram delivery is best-effort; the Blizu conversation remains authoritative.
+  }
+}
+
 export function registerTelegramBridge(
   app: Express,
   store: Store,
@@ -47,6 +61,19 @@ export function registerTelegramBridge(
       updateId INTEGER PRIMARY KEY,
       receivedAt TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS telegram_conversation_choices (
+      chatId TEXT NOT NULL,
+      choiceNumber INTEGER NOT NULL,
+      conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      expiresAt TEXT NOT NULL,
+      PRIMARY KEY(chatId,choiceNumber)
+    );
+    CREATE TABLE IF NOT EXISTS telegram_active_conversations (
+      chatId TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      selectedAt TEXT NOT NULL
+    );
   `);
 
   app.get("/api/messaging/telegram/status", requireUser, (req: AuthRequest, res) => {
@@ -75,6 +102,8 @@ export function registerTelegramBridge(
 
   app.delete("/api/messaging/telegram/link", requireUser, (req: AuthRequest, res) => {
     store.transaction(() => {
+      store.run("DELETE FROM telegram_conversation_choices WHERE chatId IN (SELECT chatId FROM telegram_chat_links WHERE userId=?)", req.user!.id);
+      store.run("DELETE FROM telegram_active_conversations WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_chat_links WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
     });
@@ -87,11 +116,12 @@ export function registerTelegramBridge(
       return;
     }
     const update = parseTelegramPrivateTextUpdate(req.body);
-    if (!update) { res.sendStatus(200); return; }
+    if (!update || update.chatId !== update.fromId) { res.sendStatus(200); return; }
+
     const startToken = parseTelegramStartToken(update.text);
-    if (update.chatId !== update.fromId || (!startToken && update.replyToMessageId === null)) { res.sendStatus(200); return; }
     let linkedUserId: string | null = null;
     let replyConversationId: string | null = null;
+    let botReply: string | null = null;
     try {
       store.transaction(() => {
         store.run("DELETE FROM telegram_webhook_updates WHERE receivedAt<?", new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString());
@@ -100,64 +130,150 @@ export function registerTelegramBridge(
           update.updateId, now(),
         );
         if (!inserted.changes) return;
-        if (!startToken) {
-          const route = store.get<{ userId: string; conversationId: string; customerId: string; providerId: string }>(
-            "SELECT l.userId,r.conversationId,c.customerId,c.providerId FROM telegram_chat_links l JOIN telegram_message_routes r ON r.chatId=l.chatId AND r.telegramMessageId=? JOIN conversations c ON c.id=r.conversationId JOIN conversation_participants p ON p.conversationId=c.id AND p.userId=l.userId WHERE l.chatId=? AND l.revokedAt IS NULL",
-            update.replyToMessageId, update.chatId,
-          );
-          if (!route) return;
-          const at = now();
-          store.run("INSERT OR IGNORE INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
-            randomUUID(), route.conversationId, route.userId, update.text, at, "telegram-update:" + update.updateId);
-          store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, route.conversationId);
-          const recipient = route.customerId === route.userId ? route.providerId : route.customerId;
-          store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + route.conversationId);
-          linkedUserId = recipient;
-          replyConversationId = route.conversationId;
-          return;
-        }
-        const pending = store.get<{ userId: string }>(
-          "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
-          hash(startToken), now(),
-        );
-        if (!pending) return;
-        const current = store.get<{ userId: string }>(
+
+        const link = store.get<{ userId: string }>(
           "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL",
           update.chatId,
         );
-        if (current && current.userId !== pending.userId) return;
-        const at = now();
-        store.run("UPDATE telegram_link_tokens SET consumedAt=? WHERE tokenHash=? AND consumedAt IS NULL", at, hash(startToken));
-        store.run(
-          `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
-           VALUES (?,?,?,?,?,?,NULL)
-           ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
-             username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
-          pending.userId, update.chatId, update.fromId,
-          typeof (req.body as any)?.message?.from?.username === "string" ? (req.body as any).message.from.username.slice(0,64) : "",
-          at, at,
+
+        if (startToken) {
+          const pending = store.get<{ userId: string }>(
+            "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
+            hash(startToken), now(),
+          );
+          if (!pending) return;
+          if (link && link.userId !== pending.userId) return;
+          const at = now();
+          store.run("UPDATE telegram_link_tokens SET consumedAt=? WHERE tokenHash=? AND consumedAt IS NULL", at, hash(startToken));
+          store.run(
+            `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
+             VALUES (?,?,?,?,?,?,NULL)
+             ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
+               username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
+            pending.userId, update.chatId, update.fromId,
+            typeof (req.body as any)?.message?.from?.username === "string" ? (req.body as any).message.from.username.slice(0,64) : "",
+            at, at,
+          );
+          linkedUserId = pending.userId;
+          botReply = "Telegram подключён к Blizu.\n\nЧтобы выбрать переписку, отправьте /chats.";
+          return;
+        }
+        if (!link) return;
+        linkedUserId = link.userId;
+
+        if (/^\/chats(?:@\w+)?$/i.test(update.text)) {
+          const chats = store.all<{ id: string; title: string; participantName: string }>(
+            `SELECT c.id,COALESCE(l.title,r.title,o.title,'Переписка') title,
+              CASE WHEN c.customerId=? THEN p.name ELSE b.name END participantName
+             FROM conversations c
+             JOIN conversation_participants cp ON cp.conversationId=c.id AND cp.userId=?
+             JOIN users b ON b.id=c.customerId JOIN users p ON p.id=c.providerId
+             LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId
+             LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId
+             LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId
+             ORDER BY c.updatedAt DESC,c.id DESC LIMIT 10`,
+            link.userId, link.userId,
+          );
+          store.run("DELETE FROM telegram_conversation_choices WHERE chatId=?", update.chatId);
+          if (!chats.length) {
+            botReply = "Пока нет доступных переписок в Blizu.";
+            return;
+          }
+          const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+          chats.forEach((chat, index) => store.run(
+            "INSERT INTO telegram_conversation_choices (chatId,choiceNumber,conversationId,expiresAt) VALUES (?,?,?,?)",
+            update.chatId, index + 1, chat.id, expiresAt,
+          ));
+          botReply = "Выберите переписку командой /use номер:\n\n" +
+            chats.map((chat, index) => `${index + 1}. ${chat.title} — ${chat.participantName}`).join("\n") +
+            "\n\nСписок действует 15 минут. Отправьте /use 1, /use 2 и т. д.";
+          return;
+        }
+
+        const useMatch = /^\/use(?:@\w+)?\s+([1-9]\d?)$/i.exec(update.text);
+        if (useMatch) {
+          const choice = store.get<{ conversationId: string }>(
+            "SELECT conversationId FROM telegram_conversation_choices WHERE chatId=? AND choiceNumber=? AND expiresAt>?",
+            update.chatId, Number(useMatch[1]), now(),
+          );
+          if (!choice) {
+            botReply = "Выбор не найден или список устарел. Отправьте /chats, чтобы обновить список.";
+            return;
+          }
+          store.run(
+            `INSERT INTO telegram_active_conversations (chatId,userId,conversationId,selectedAt)
+             VALUES (?,?,?,?) ON CONFLICT(chatId) DO UPDATE SET userId=excluded.userId,
+               conversationId=excluded.conversationId,selectedAt=excluded.selectedAt`,
+            update.chatId, link.userId, choice.conversationId, now(),
+          );
+          const title = store.get<{ title: string }>(
+            "SELECT COALESCE(l.title,r.title,o.title,'Переписка') title FROM conversations c LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?",
+            choice.conversationId,
+          )?.title || "Переписка";
+          botReply = `Выбрана переписка «${title}». Теперь обычные сообщения будут отправляться туда. Чтобы сменить чат, отправьте /chats. Чтобы отключить выбор, отправьте /stop.`;
+          return;
+        }
+
+        if (/^\/stop(?:@\w+)?$/i.test(update.text)) {
+          store.run("DELETE FROM telegram_active_conversations WHERE chatId=? AND userId=?", update.chatId, link.userId);
+          botReply = "Выбор переписки отключён. Отправьте /chats, чтобы выбрать другую.";
+          return;
+        }
+
+        if (update.text.startsWith("/")) {
+          botReply = "Команды: /chats — список переписок, /use номер — выбрать переписку, /stop — отключить выбранную переписку.";
+          return;
+        }
+
+        let conversationId: string | null = null;
+        if (update.replyToMessageId !== null) {
+          const route = store.get<{ conversationId: string }>(
+            "SELECT r.conversationId FROM telegram_message_routes r JOIN conversations c ON c.id=r.conversationId JOIN conversation_participants p ON p.conversationId=c.id AND p.userId=? WHERE r.chatId=? AND r.telegramMessageId=?",
+            link.userId, update.chatId, update.replyToMessageId,
+          );
+          conversationId = route?.conversationId ?? null;
+        } else {
+          const active = store.get<{ conversationId: string }>(
+            "SELECT a.conversationId FROM telegram_active_conversations a JOIN conversation_participants p ON p.conversationId=a.conversationId AND p.userId=a.userId WHERE a.chatId=? AND a.userId=?",
+            update.chatId, link.userId,
+          );
+          conversationId = active?.conversationId ?? null;
+        }
+        if (!conversationId) {
+          botReply = "Не выбрана переписка. Отправьте /chats, выберите нужную командой /use номер, затем просто пишите сообщения.";
+          return;
+        }
+        const thread = store.get<{ customerId: string; providerId: string }>(
+          "SELECT customerId,providerId FROM conversations WHERE id=? AND EXISTS(SELECT 1 FROM conversation_participants WHERE conversationId=? AND userId=?)",
+          conversationId, conversationId, link.userId,
         );
-        linkedUserId = pending.userId;
+        if (!thread) {
+          store.run("DELETE FROM telegram_active_conversations WHERE chatId=? AND userId=?", update.chatId, link.userId);
+          botReply = "Эта переписка больше недоступна. Отправьте /chats и выберите другую.";
+          return;
+        }
+        const recipient = thread.customerId === link.userId ? thread.providerId : thread.customerId;
+        const at = now();
+        store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
+          randomUUID(), conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
+        store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
+        store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
+        replyConversationId = conversationId;
       });
     } catch {
       res.sendStatus(200);
       return;
     }
+
     if (linkedUserId && replyConversationId && options.botToken) {
-      void sendTelegramConversationMessage(store, options.botToken, linkedUserId, replyConversationId, update.text);
-    }
-    if (linkedUserId && !replyConversationId && options.botToken) {
-      void fetch(`https://api.telegram.org/bot${options.botToken}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: update.chatId, text: "Telegram подключён к Blizu. Теперь вы можете получать уведомления о сообщениях." }),
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => undefined);
+      // A short acknowledgement avoids sending the same text back as a duplicate Telegram message.
+      void sendTelegramText(options.botToken, update.chatId, "Сообщение отправлено в выбранную переписку Blizu.");
+    } else if (botReply && options.botToken) {
+      void sendTelegramText(options.botToken, update.chatId, botReply);
     }
     res.sendStatus(200);
   });
 }
-
 
 export async function sendTelegramConversationMessage(
   store: Store,
