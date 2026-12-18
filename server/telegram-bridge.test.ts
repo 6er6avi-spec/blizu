@@ -59,10 +59,36 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       .send({ update_id: 102, message: {
         chat: { id: 777001, type: "private" },
         from: { id: 777001, is_bot: false },
+        text: "/chats",
+      } }).expect(200);
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 103, message: {
+        chat: { id: 777001, type: "private" },
+        from: { id: 777001, is_bot: false },
+        text: "/use 1",
+      } }).expect(200);
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 104, message: {
+        chat: { id: 777001, type: "private" },
+        from: { id: 777001, is_bot: false },
+        text: "Обычное сообщение без Reply",
+      } }).expect(200);
+    const plainInbound = store.get<{ authorId: string; text: string }>(
+      "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:104");
+    assert.equal(plainInbound?.authorId, "demo-customer");
+    assert.equal(plainInbound?.text, "Обычное сообщение без Reply");
+
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 105, message: {
+        chat: { id: 777001, type: "private" },
+        from: { id: 777001, is_bot: false },
         text: "Ответ из Telegram", reply_to_message: { message_id: 501 },
       } }).expect(200);
     const inbound = store.get<{ authorId: string; text: string }>(
-      "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:102");
+      "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:105");
     assert.equal(inbound?.authorId, "demo-customer");
     assert.equal(inbound?.text, "Ответ из Telegram");
     await agent.delete("/api/messaging/telegram/link").send({}).expect(200);
