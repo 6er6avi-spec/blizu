@@ -16,6 +16,7 @@
     "test": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/social-auth.test.ts tests/ux.test.tsx",
     "test:api": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/social-auth.test.ts",
     "test:ux": "tsx --test tests/ux.test.tsx",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "admin:create": "tsx --env-file-if-exists=.env server/admin.ts",
     "operator:create": "tsx --env-file-if-exists=.env server/operator-account.ts create",
     "operator:grant": "tsx --env-file-if-exists=.env server/operator-account.ts grant",
