@@ -89,7 +89,7 @@ export function registerConversationRoutes(
   app.get("/api/conversations/:id",requireUser,(req:AuthRequest,res)=>{
     const id=String(req.params.id),userId=req.user!.id;
     const thread=store.get<Thread>(
-      `SELECT c.id,c.contextId listingId,c.customerId,c.providerId,c.updatedAt,
+      `SELECT c.id,c.kind,c.contextId,c.contextId listingId,c.customerId,c.providerId,c.updatedAt,
         COALESCE(l.title,r.title,o.title,'Переписка') listingTitle,
         CASE WHEN c.customerId=? THEN p.name ELSE b.name END participantName
        FROM conversations c JOIN conversation_participants cp
