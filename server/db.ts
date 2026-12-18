@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
+import { migrateUnifiedConversations } from "./conversation-migration.js";
 
 export class Store {
   db: DatabaseSync;
@@ -137,9 +138,9 @@ export class Store {
         authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
-      PRAGMA user_version=7;
     `),
     );
+    migrateUnifiedConversations(this.db);
   }
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...params) as T[];
