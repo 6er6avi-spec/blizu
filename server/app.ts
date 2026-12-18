@@ -926,6 +926,12 @@ export function createApp(options: AppOptions = {}) {
     if (!user) throw new HttpError(500, "Не удалось создать аккаунт.");
     res.json({ user: startSession(res, user.id) });
   });
+  app.post("/api/profile/password", requireUser, async (req: AuthRequest, res) => {
+    const input = z.object({ password: z.string().min(10).max(128) }).parse(req.body);
+    const password = await passwordHash(input.password);
+    store.run("UPDATE users SET password=? WHERE id=?", password, req.user!.id);
+    res.json({ ok: true });
+  });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     const input = z
       .object({
