@@ -36,6 +36,13 @@ export function registerTelegramBridge(
       createdAt TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS telegram_link_tokens_expiry ON telegram_link_tokens(expiresAt);
+    CREATE TABLE IF NOT EXISTS telegram_message_routes (
+      chatId TEXT NOT NULL,
+      telegramMessageId INTEGER NOT NULL,
+      conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL,
+      PRIMARY KEY(chatId,telegramMessageId)
+    );
     CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
       updateId INTEGER PRIMARY KEY,
       receivedAt TEXT NOT NULL
@@ -127,4 +134,42 @@ export function registerTelegramBridge(
     }
     res.sendStatus(200);
   });
+}
+
+
+export async function sendTelegramConversationMessage(
+  store: Store,
+  botToken: string,
+  recipientUserId: string,
+  conversationId: string,
+  messageText: string,
+) {
+  if (!botToken || !conversationId) return;
+  const link = store.get<{ chatId: string }>(
+    "SELECT chatId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
+    recipientUserId,
+  );
+  if (!link) return;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: link.chatId,
+        text: `Новое сообщение в Blizu:\n${messageText}\n\nОтветьте на это сообщение, чтобы продолжить диалог.`,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return;
+    const payload = await response.json() as { ok?: boolean; result?: { message_id?: number } };
+    const messageId = payload.result?.message_id;
+    if (payload.ok && Number.isSafeInteger(messageId)) {
+      store.run(
+        "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
+        link.chatId, messageId!, conversationId, now(),
+      );
+    }
+  } catch {
+    // Telegram delivery is best-effort; the Blizu message remains saved.
+  }
 }
