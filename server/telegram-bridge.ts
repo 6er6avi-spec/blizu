@@ -16,7 +16,7 @@ export function registerTelegramBridge(
   app: Express,
   store: Store,
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
-  options: { botToken: string; botUsername: string; webhookSecret: string; origin: string },
+  options: { botToken: string; botUsername: string; webhookSecret: string },
 ) {
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS telegram_chat_links (
@@ -67,7 +67,7 @@ export function registerTelegramBridge(
 
   app.delete("/api/messaging/telegram/link", requireUser, (req: AuthRequest, res) => {
     store.transaction(() => {
-      store.run("UPDATE telegram_chat_links SET revokedAt=? WHERE userId=? AND revokedAt IS NULL", now(), req.user!.id);
+      store.run("DELETE FROM telegram_chat_links WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
     });
     res.json({ ok: true, connected: false });
@@ -83,14 +83,13 @@ export function registerTelegramBridge(
     const startToken = parseTelegramStartToken(update.text);
     if (!startToken || update.chatId !== update.fromId) { res.sendStatus(200); return; }
     let linkedUserId: string | null = null;
-    let alreadyProcessed = false;
     try {
       store.transaction(() => {
         const inserted = store.run(
           "INSERT OR IGNORE INTO telegram_webhook_updates (updateId,receivedAt) VALUES (?,?)",
           update.updateId, now(),
         );
-        if (!inserted.changes) { alreadyProcessed = true; return; }
+        if (!inserted.changes) return;
         const pending = store.get<{ userId: string }>(
           "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
           hash(startToken), now(),
