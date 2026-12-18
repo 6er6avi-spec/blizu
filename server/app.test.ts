@@ -206,6 +206,43 @@ test("passwordless email code is hashed, expires and can only be used once", asy
   }
 });
 
+test("email-code recovery lets an existing password user set a new password", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-recovery-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "recovery@example.com";
+    await agent.post("/api/auth/register").send({
+      name: "Recovery User",
+      email,
+      password: "old-password-2026",
+      city: "Бар",
+      role: "customer",
+      contact: "recovery@example.com",
+    }).expect(201);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(200);
+    await agent.post("/api/profile/password")
+      .send({ password: "new-password-2026" }).expect(200);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/login").send({
+      email,
+      password: "new-password-2026",
+    }).expect(200);
+    await agent.post("/api/auth/login").send({
+      email,
+      password: "old-password-2026",
+    }).expect(401);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("Telegram login creates a verified account and can link to an authenticated account", async () => {
   const botToken = "123456:blizu-test-token";
   const f = fixture(true, true, undefined, false, {
