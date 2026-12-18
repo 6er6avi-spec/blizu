@@ -8,6 +8,11 @@ import type {
   ListingMessage,
   User,
 } from "../shared/types";
+
+type UnifiedConversation = ListingConversation & {
+  kind: "listing" | "request" | "order";
+  contextId: string;
+};
 import { api, date, json, useAuth } from "./lib";
 import { Empty, ErrorState, Field, FormError, Loading } from "./components/ui";
 import { WorkspaceFrame } from "./WorkspacePages";
@@ -49,7 +54,7 @@ function ConversationList({ userId }: { userId: string }) {
   const tr = useUiText();
   const query = useQuery({
     queryKey: ["conversations", userId],
-    queryFn: () => api<{ items: ListingConversation[] }>("/conversations"),
+    queryFn: () => api<{ items: UnifiedConversation[] }>("/conversations"),
     refetchInterval: 30000,
   });
   return (
@@ -98,7 +103,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) =>
-      api<{ thread: ListingConversation; messages: ListingMessage[] }>(
+      api<{ thread: UnifiedConversation; messages: ListingMessage[] }>(
         `/conversations/${id}`,
         { signal },
       ),
@@ -130,7 +135,15 @@ function ThreadView({ id, user }: { id: string; user: User }) {
           <div className="workspace-heading">
             <div>
               <h1>{query.data.thread.participantName}</h1>
-              <Link to={`/listings/${query.data.thread.listingId}`}>
+              <Link
+                to={
+                  query.data.thread.kind === "listing"
+                    ? `/listings/${query.data.thread.contextId}`
+                    : query.data.thread.kind === "request"
+                      ? `/requests/${query.data.thread.contextId}`
+                      : `/orders/${query.data.thread.contextId}`
+                }
+              >
                 {query.data.thread.listingTitle} <ArrowUpRight size={14} />
               </Link>
             </div>
