@@ -37,6 +37,7 @@ const { app, store, checkStaleOrders } = createApp({
   sendEmailCode,
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
   telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME,
+  telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET,
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
   googleRedirectUri: process.env.GOOGLE_REDIRECT_URI || undefined,
