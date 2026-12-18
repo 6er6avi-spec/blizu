@@ -6,6 +6,7 @@ import type { AuthRequest } from "./app.js";
 import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
+import { sendTelegramConversationMessage } from "./telegram-bridge.js";
 
 type Thread = ListingConversation & { customerId: string; providerId: string };
 const message = z.object({ text: z.string().trim().min(1).max(2000) });
@@ -15,6 +16,7 @@ export function registerConversationRoutes(
   store: Store,
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
   publicListings: string,
+  telegramBotToken = "",
 ) {
   const getThread = (id: string, userId: string) => {
     const thread = store.get<Thread>(
@@ -41,6 +43,7 @@ export function registerConversationRoutes(
     );
     store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,thread.id);
     store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${thread.id}`);
+    void sendTelegramConversationMessage(store, telegramBotToken, recipient, thread.id, text);
   };
   app.post("/api/listings/:id/conversations",requireUser,(req:AuthRequest,res)=>{
     const {text}=message.parse(req.body),userId=req.user!.id;
@@ -129,6 +132,7 @@ export function registerConversationRoutes(
         messageId,id,userId,text,at,messageId);
       store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
       store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);
+      void sendTelegramConversationMessage(store, telegramBotToken, recipient, id, text);
     });
     res.status(201).json({ok:true});
   });

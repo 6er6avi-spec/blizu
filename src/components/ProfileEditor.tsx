@@ -1,7 +1,7 @@
 import { useUiText } from "../lib";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, Mail, MessageCircle, Save, UserRound } from "lucide-react";
+import { Globe2, Mail, MessageCircle, Save, UserRound, Send, Unlink } from "lucide-react";
 import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
@@ -46,6 +46,7 @@ export function ProfileEditor({ user }: { user: User }) {
             <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
           <LinkedAccounts />
+          <TelegramChatLink />
           <PasswordChange />
           <Field label={tr("Язык на этом устройстве")}>
             <select
@@ -116,6 +117,68 @@ function LinkedAccounts() {
       ) : providers.data.telegram && providers.data.telegramBotUsername ? (
         <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
       ) : null}
+    </div>
+  );
+}
+
+
+function TelegramChatLink() {
+  const tr = useUiText();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [pendingAction, setPendingAction] = useState(false);
+  const status = useQuery({
+    queryKey: ["telegram-chat-link"],
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null }>("/messaging/telegram/status"),
+    retry: false,
+  });
+  const connect = async () => {
+    setPendingAction(true);
+    try {
+      const result = await api<{ url: string; expiresInSeconds: number }>("/messaging/telegram/link", {
+        method: "POST",
+        body: json({}),
+      });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast((error as Error).message, "error");
+      setPendingAction(false);
+    }
+  };
+  const disconnect = async () => {
+    setPendingAction(true);
+    try {
+      await api("/messaging/telegram/link", { method: "DELETE" });
+      await client.invalidateQueries({ queryKey: ["telegram-chat-link"] });
+      toast(tr("Telegram отключён от переписок Blizu."), "success");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setPendingAction(false);
+    }
+  };
+  return (
+    <div className="profile-linked-auth profile-telegram-chat-link">
+      <strong>{tr("Переписки Blizu в Telegram")}</strong>
+      {status.isPending ? (
+        <span>{tr("Проверяем подключение…")}</span>
+      ) : status.error ? (
+        <span>{tr("Не удалось проверить подключение Telegram.")}</span>
+      ) : status.data?.connected ? (
+        <>
+          <span>{tr("Telegram подключён для переписок")}{status.data.username ? ` · @${status.data.username}` : ""}</span>
+          <button type="button" className="button secondary" disabled={pendingAction} onClick={disconnect}>
+            <Unlink size={16} /> {pendingAction ? tr("Отключаем…") : tr("Отключить Telegram")}
+          </button>
+        </>
+      ) : (
+        <>
+          <span>{tr("Получайте сообщения Blizu в Telegram и отвечайте прямо из мессенджера.")}</span>
+          <button type="button" className="button secondary" disabled={pendingAction} onClick={connect}>
+            <Send size={16} /> {pendingAction ? tr("Создаём ссылку…") : tr("Подключить Telegram")}
+          </button>
+        </>
+      )}
     </div>
   );
 }
