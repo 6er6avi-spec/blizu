@@ -1504,6 +1504,7 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(409, "Вы уже откликнулись на эту заявку.");
       const id = randomUUID();
       store.transaction(() => {
+        const at = now();
         store.run(
           "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
           id,
@@ -1512,7 +1513,22 @@ export function createApp(options: AppOptions = {}) {
           input.price,
           input.message,
           input.eta,
-          now(),
+          at,
+        );
+        const conversationId = `request:${item.id}:${req.user!.id}`;
+        store.run(
+          `INSERT OR IGNORE INTO conversations
+            (id,kind,contextId,customerId,providerId,createdAt,updatedAt)
+           VALUES (?,'request',?,?,?,?,?)`,
+          conversationId,item.id,item.customerId,req.user!.id,at,at,
+        );
+        store.run(
+          "INSERT OR IGNORE INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+          conversationId,item.customerId,at,conversationId,req.user!.id,at,
+        );
+        store.run(
+          "INSERT OR IGNORE INTO conversation_contexts VALUES (?,'request',?), (?,'offer',?)",
+          conversationId,item.id,conversationId,id,
         );
         store.notify(
           item.customerId,
@@ -1550,6 +1566,7 @@ export function createApp(options: AppOptions = {}) {
         item.id,
       );
       if (!changed.changes) throw new HttpError(409, "Исполнитель уже выбран.");
+      const at = now();
       store.run(
         "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         id,
@@ -1561,8 +1578,37 @@ export function createApp(options: AppOptions = {}) {
         item.city,
         offer.price,
         "confirmed",
-        now(),
-        now(),
+        at,
+        at,
+      );
+      const conversationId = `request:${item.id}:${offer.providerId}`;
+      const hasOfferConversation = !!store.get(
+        "SELECT id FROM conversations WHERE id=?",
+        conversationId,
+      );
+      if (!hasOfferConversation) {
+        store.run(
+          `INSERT INTO conversations
+            (id,kind,contextId,customerId,providerId,createdAt,updatedAt)
+           VALUES (?,'order',?,?,?,?,?)`,
+          `order:${id}`,id,item.customerId,offer.providerId,at,at,
+        );
+        store.run(
+          "INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+          `order:${id}`,item.customerId,at,`order:${id}`,offer.providerId,at,
+        );
+        store.run(
+          "INSERT INTO conversation_contexts VALUES (?,'order',?)",
+          `order:${id}`,id,
+        );
+      }
+      store.run(
+        "INSERT INTO conversation_contexts VALUES (?,'order',?)",
+        hasOfferConversation ? conversationId : `order:${id}`,id,
+      );
+      store.run(
+        "INSERT INTO conversation_orders VALUES (?,?,?)",
+        id,hasOfferConversation ? conversationId : `order:${id}`,at,
       );
       store.event(
         id,
@@ -1685,14 +1731,30 @@ export function createApp(options: AppOptions = {}) {
     const { text: message } = z.object({ text: text(1, 2000) }).parse(req.body);
     const order = accessibleOrder(String(req.params.id), req.user!);
     const id = randomUUID();
-    store.run(
-      "INSERT INTO messages VALUES (?,?,?,?,?)",
-      id,
-      order.id,
-      req.user!.id,
-      message,
-      now(),
-    );
+    const at = now();
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO messages VALUES (?,?,?,?,?)",
+        id,
+        order.id,
+        req.user!.id,
+        message,
+        at,
+      );
+      const link = store.get<{conversationId:string}>(
+        "SELECT conversationId FROM conversation_orders WHERE orderId=?",
+        order.id,
+      );
+      if (link) {
+        store.run(
+          `INSERT INTO conversation_messages
+            (id,conversationId,authorId,text,createdAt,sourceType,sourceId,orderId)
+           VALUES (?,?,?,?,?,'order_message',?,?)`,
+          `order-message:${id}`,link.conversationId,req.user!.id,message,at,id,order.id,
+        );
+        store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,link.conversationId);
+      }
+    });
     res.status(201).json({ id });
   });
   const upload = multer({
