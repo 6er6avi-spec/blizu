@@ -18,7 +18,7 @@ export function registerConversationRoutes(
 ) {
   const getThread = (id: string, userId: string) => {
     const thread = store.get<Thread>(
-      `SELECT c.id,c.contextId listingId,c.customerId,c.providerId,c.updatedAt,
+      `SELECT c.id,c.kind,c.contextId,c.contextId listingId,c.customerId,c.providerId,c.updatedAt,
         l.title listingTitle,
         CASE WHEN c.customerId=? THEN p.name ELSE b.name END participantName
        FROM conversations c
