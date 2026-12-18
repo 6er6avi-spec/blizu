@@ -27,6 +27,7 @@ test("only private human text messages are normalized", () => {
     chatId: "456",
     fromId: "456",
     text: "Привет, Blizu!",
+    replyToMessageId: null,
   });
   assert.equal(parseTelegramPrivateTextUpdate({ update_id: 1, message: {
     chat: { id: -100, type: "supergroup" }, from: { id: 2 }, text: "hi",
