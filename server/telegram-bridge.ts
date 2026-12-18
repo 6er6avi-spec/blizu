@@ -88,8 +88,9 @@ export function registerTelegramBridge(
     const update = parseTelegramPrivateTextUpdate(req.body);
     if (!update) { res.sendStatus(200); return; }
     const startToken = parseTelegramStartToken(update.text);
-    if (!startToken || update.chatId !== update.fromId) { res.sendStatus(200); return; }
+    if (update.chatId !== update.fromId || (!startToken && update.replyToMessageId === null)) { res.sendStatus(200); return; }
     let linkedUserId: string | null = null;
+    let replyConversationId: string | null = null;
     try {
       store.transaction(() => {
         const inserted = store.run(
@@ -97,6 +98,22 @@ export function registerTelegramBridge(
           update.updateId, now(),
         );
         if (!inserted.changes) return;
+        if (!startToken) {
+          const route = store.get<{ userId: string; conversationId: string; customerId: string; providerId: string }>(
+            "SELECT l.userId,r.conversationId,c.customerId,c.providerId FROM telegram_chat_links l JOIN telegram_message_routes r ON r.chatId=l.chatId AND r.telegramMessageId=? JOIN conversations c ON c.id=r.conversationId JOIN conversation_participants p ON p.conversationId=c.id AND p.userId=l.userId WHERE l.chatId=? AND l.revokedAt IS NULL",
+            update.replyToMessageId, update.chatId,
+          );
+          if (!route) return;
+          const at = now();
+          store.run("INSERT OR IGNORE INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
+            randomUUID(), route.conversationId, route.userId, update.text, at, "telegram-update:" + update.updateId);
+          store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, route.conversationId);
+          const recipient = route.customerId === route.userId ? route.providerId : route.customerId;
+          store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + route.conversationId);
+          linkedUserId = recipient;
+          replyConversationId = route.conversationId;
+          return;
+        }
         const pending = store.get<{ userId: string }>(
           "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
           hash(startToken), now(),
@@ -124,7 +141,10 @@ export function registerTelegramBridge(
       res.sendStatus(200);
       return;
     }
-    if (linkedUserId && options.botToken) {
+    if (linkedUserId && replyConversationId && options.botToken) {
+      void sendTelegramConversationMessage(store, options.botToken, linkedUserId, replyConversationId, update.text);
+    }
+    if (linkedUserId && !replyConversationId && options.botToken) {
       void fetch(`https://api.telegram.org/bot${options.botToken}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
