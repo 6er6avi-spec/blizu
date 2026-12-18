@@ -153,6 +153,7 @@ export default function App() {
     enabled: !!user,
     refetchInterval: 30000,
   });
+  const unreadCount = notifications?.items.filter((n) => !n.read).length ?? 0;
   const clearNotifications = useMutation({
     mutationFn: () =>
       api("/notifications", { method: "DELETE", body: json({}) }),
@@ -198,7 +199,8 @@ export default function App() {
     const auth = params.get("auth");
     const authError = params.get("auth_error");
     if (!auth && !authError) return;
-    if (auth === "linked") toast(tr("Способ входа успешно подключён."), "success");
+    if (auth === "linked")
+      toast(tr("Способ входа успешно подключён."), "success");
     if (authError === "google_email_exists") {
       setGoogleEmailExists(true);
       setAuthOpen(true);
@@ -253,7 +255,11 @@ export default function App() {
                 <>
                   <button
                     className="icon-button notifications-button"
-                    aria-label={tr("Уведомления")}
+                    aria-label={
+                      unreadCount > 0
+                        ? `${tr("Уведомления")} (${unreadCount})`
+                        : tr("Уведомления")
+                    }
                     aria-expanded={notificationsOpen}
                     onClick={() => {
                       setNotificationsOpen((v) => !v);
@@ -270,8 +276,10 @@ export default function App() {
                     }}
                   >
                     <Bell size={19} />
-                    {notifications?.items.some((n) => !n.read) && (
-                      <span className="notification-dot" />
+                    {unreadCount > 0 && (
+                      <span className="notification-badge" aria-hidden="true">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
                     )}
                   </button>
                   <button
@@ -516,7 +524,9 @@ export default function App() {
           {meta?.assistantEnabled && (
             <Route
               path="/assistant"
-              element={<Navigate to="/" replace state={{ openAssistant: true }} />}
+              element={
+                <Navigate to="/" replace state={{ openAssistant: true }} />
+              }
             />
           )}
           <Route
@@ -562,8 +572,20 @@ export default function App() {
           <Heart size={20} />
           <span>{t.favorites}</span>
         </NavLink>
-        <NavLink to="/dashboard">
-          <UserRound size={20} />
+        <NavLink
+          to="/dashboard"
+          aria-label={
+            unreadCount > 0 ? `${t.orders} (${unreadCount})` : undefined
+          }
+        >
+          <span className="bottom-nav-icon">
+            <UserRound size={20} />
+            {unreadCount > 0 && (
+              <span className="notification-badge" aria-hidden="true">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </span>
           <span>{t.orders}</span>
         </NavLink>
       </nav>
