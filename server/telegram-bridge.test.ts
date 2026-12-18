@@ -63,7 +63,8 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       } }).expect(200);
     const inbound = store.get<{ authorId: string; text: string }>(
       "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:102");
-    assert.deepEqual(inbound, { authorId: "demo-customer", text: "Ответ из Telegram" });
+    assert.equal(inbound?.authorId, "demo-customer");
+    assert.equal(inbound?.text, "Ответ из Telegram");
     await agent.delete("/api/messaging/telegram/link").send({}).expect(200);
     assert.equal((await agent.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
