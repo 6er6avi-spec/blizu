@@ -161,6 +161,18 @@ export function migrateUnifiedConversations(db: DatabaseSync): void {
         o.createdAt
       FROM orders o;
 
+      UPDATE conversations
+      SET updatedAt = MAX(updatedAt, (
+        SELECT o.updatedAt FROM conversation_orders co
+        JOIN orders o ON o.id=co.orderId
+        WHERE co.conversationId=conversations.id
+        ORDER BY o.updatedAt DESC LIMIT 1
+      ))
+      WHERE EXISTS (
+        SELECT 1 FROM conversation_orders co
+        WHERE co.conversationId=conversations.id
+      );
+
       INSERT OR IGNORE INTO conversation_messages
         (id,conversationId,authorId,text,createdAt,sourceType,sourceId,orderId)
       SELECT 'order-message:'||m.id,co.conversationId,m.authorId,m.text,
