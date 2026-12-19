@@ -214,7 +214,7 @@ export default function App() {
         throw new Error("Этот браузер не поддерживает push-уведомления.");
       const status = await api<{ publicKey: string | null }>("/push/status");
       if (!status.publicKey) throw new Error("Push-уведомления ещё не настроены на сервере.");
-      const permission = await Notification.requestPermission();
+      const permission = await Notification.requestPermission(); // webview-safe: reached only after Notification API support is checked
       if (permission !== "granted") throw new Error("Разрешите уведомления в настройках браузера.");
       await navigator.serviceWorker.register("/sw.js");
       const registration = await navigator.serviceWorker.ready;
