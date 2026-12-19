@@ -350,15 +350,42 @@ svg {
 .notifications-button {
   position: relative;
 }
-.notification-dot {
+.notification-badge {
   position: absolute;
-  right: 7px;
-  top: 5px;
-  width: 6px;
-  height: 6px;
-  border: 1px solid #fbfcf9;
-  background: var(--orange);
-  border-radius: 50%;
+  right: -2px;
+  top: -2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid #fbfcf9;
+  border-radius: 999px;
+  background: #e5383b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.6);
+  animation: notification-pulse 1.6s ease-out infinite;
+}
+.bottom-nav-icon {
+  position: relative;
+  display: inline-flex;
+}
+.bottom-nav-icon .notification-badge {
+  top: -8px;
+  right: -14px;
+}
+@keyframes notification-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(229, 56, 59, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(229, 56, 59, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 56, 59, 0);
+  }
 }
 .dropdown {
   position: absolute;
