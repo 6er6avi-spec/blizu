@@ -87,6 +87,7 @@ export default function App() {
   } | null>(null);
   const [userMenu, setUserMenu] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [city, setCityState] = useState("Вся Черногория");
   const activeCatalogCities =
@@ -152,6 +153,11 @@ export default function App() {
     queryFn: () => api<{ items: Notification[] }>("/notifications"),
     enabled: !!user,
   });
+  const { data: pushStatus } = useQuery({
+    queryKey: ["push-status", user?.id],
+    queryFn: () => api<{ publicKey: string | null }>("/push/status"),
+    enabled: !!user,
+  });
   useEffect(() => {
     if (!user || typeof WebSocket === "undefined") return;
     let stopped = false;
@@ -201,6 +207,34 @@ export default function App() {
     },
     onError: (error) => toast(error.message, "error"),
   });
+  const enablePush = async () => {
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+        throw new Error("Этот браузер не поддерживает push-уведомления.");
+      const status = await api<{ publicKey: string | null }>("/push/status");
+      if (!status.publicKey) throw new Error("Push-уведомления ещё не настроены на сервере.");
+      const permission = await Notification.requestPermission(); // webview-safe: reached only after Notification API support is checked
+      if (permission !== "granted") throw new Error("Разрешите уведомления в настройках браузера.");
+      await navigator.serviceWorker.register("/sw.js");
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        const key = Uint8Array.from(atob(status.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key as BufferSource,
+        });
+      }
+      await api("/push/subscribe", { method: "POST", body: json(subscription.toJSON()) });
+      await qc.invalidateQueries({ queryKey: ["push-status", user?.id] });
+      toast("Push-уведомления включены на этом устройстве.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Не удалось включить push-уведомления.", "error");
+    } finally {
+      setPushBusy(false);
+    }
+  };
   const authorize = (action: () => void) => {
     if (user) action();
     else {
@@ -381,6 +415,15 @@ export default function App() {
                         <BrandSpark />
                         {tr("Уведомления")}
                       </strong>
+                      <button
+                        type="button"
+                        className="notification-clear"
+                        disabled={pushBusy || !pushStatus?.publicKey}
+                        onClick={() => void enablePush()}
+                      >
+                        <Bell size={15} />
+                        {pushBusy ? tr("Подключаем…") : tr("Включить push-уведомления")}
+                      </button>
                       {!!notifications?.items.length && (
                         <button
                           type="button"
