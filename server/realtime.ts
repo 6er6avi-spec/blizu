@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import type { IncomingMessage, Server } from "node:http";
-import type { Socket as NetSocket } from "node:net";
+import type { Duplex } from "node:stream";
 import type { Store } from "./db.js";
 import { now } from "./db.js";
 
@@ -14,7 +14,7 @@ type ClientSocket = {
 type UpgradeRequest = IncomingMessage & { blizuUserId?: string };
 type WebSocketServerLike = {
   on(event: "connection", listener: (socket: ClientSocket, request: UpgradeRequest) => void): void;
-  handleUpgrade(request: IncomingMessage, socket: NetSocket, head: Buffer, callback: (socket: ClientSocket) => void): void;
+  handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer, callback: (socket: ClientSocket) => void): void;
   emit(event: string, ...args: unknown[]): void;
 };
 const require = createRequire(import.meta.url);
