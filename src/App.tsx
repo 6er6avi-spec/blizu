@@ -153,7 +153,7 @@ export default function App() {
     enabled: !!user,
   });
   useEffect(() => {
-    if (!user) return;
+    if (!user || typeof WebSocket === "undefined") return;
     let stopped = false;
     let retry = 0;
     let timer: number | undefined;
