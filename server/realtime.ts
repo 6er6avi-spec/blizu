@@ -67,8 +67,7 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
     if (pathname !== "/api/realtime") {\n      socket.end("HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");\n      return;\n    }
     const origin = request.headers.origin;
     if (!origin || origin !== appOrigin) {
-      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-      socket.destroy();
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
     const token = sessionToken(request);
@@ -80,8 +79,7 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
         )
       : undefined;
     if (!user) {
-      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
-      socket.destroy();
+      socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
     }
     const upgradeRequest = request as UpgradeRequest;
