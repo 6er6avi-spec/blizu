@@ -183,7 +183,8 @@ export default function App() {
         if (!stopped)
           timer = window.setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
       };
-      socket.onerror = () => socket.close();
+      // The browser emits `close` after a failed connection; let that handler reconnect.
+      // Calling close() from `error` can recursively dispatch errors in test runtimes.
     };
     connect();
     return () => {
