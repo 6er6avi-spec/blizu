@@ -86,6 +86,7 @@ const timer = setInterval(() => {
 timer.unref();
 const shutdown = () => {
   clearInterval(timer);
+  closeRealtime();
   server.close(() => {
     store.close();
     process.exit(0);
