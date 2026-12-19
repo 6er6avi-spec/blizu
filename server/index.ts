@@ -3,7 +3,8 @@ import { now } from "./db.js";
 import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
-import { createResendLoginCodeSender } from "./email-auth.js";\nimport { attachRealtimeNotifications } from "./realtime.js";
+import { createResendLoginCodeSender } from "./email-auth.js";
+import { attachRealtimeNotifications } from "./realtime.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
