@@ -283,6 +283,20 @@
   font-size: 13px;
   line-height: 1.7;
 }
+.listing-detail-hint-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .listing-detail-description {
   grid-area: description;
   padding: clamp(19px, 3vw, 31px);

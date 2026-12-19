@@ -210,6 +210,21 @@
   vertical-align: middle;
   color: var(--accent);
 }
+.public-provider-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.public-provider-message {
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .public-provider-head {
+    flex-wrap: wrap;
+  }
+  .public-provider-message {
+    width: 100%;
+  }
+}
 .public-provider-list-title {
   display: flex;
   align-items: center;
