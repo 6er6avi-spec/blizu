@@ -64,7 +64,10 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
       socket.destroy();
       return;
     }
-    if (pathname !== "/api/realtime") {\n      socket.end("HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");\n      return;\n    }
+    if (pathname !== "/api/realtime") {
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      return;
+    }
     const origin = request.headers.origin;
     if (!origin || origin !== appOrigin) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
