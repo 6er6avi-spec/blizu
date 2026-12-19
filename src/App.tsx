@@ -155,7 +155,7 @@ export default function App() {
   });
   const { data: pushStatus } = useQuery({
     queryKey: ["push-status", user?.id],
-    queryFn: () => api<{ publicKey: string | null; enabled: boolean }>("/push/status"),
+    queryFn: () => api<{ publicKey: string | null }>("/push/status"),
     enabled: !!user,
   });
   useEffect(() => {
@@ -212,7 +212,7 @@ export default function App() {
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
         throw new Error("Этот браузер не поддерживает push-уведомления.");
-      const status = await api<{ publicKey: string | null; enabled: boolean }>("/push/status");
+      const status = await api<{ publicKey: string | null }>("/push/status");
       if (!status.publicKey) throw new Error("Push-уведомления ещё не настроены на сервере.");
       const permission = await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Разрешите уведомления в настройках браузера.");
@@ -418,11 +418,11 @@ export default function App() {
                       <button
                         type="button"
                         className="notification-clear"
-                        disabled={pushBusy || pushStatus?.enabled || !pushStatus?.publicKey}
+                        disabled={pushBusy || !pushStatus?.publicKey}
                         onClick={() => void enablePush()}
                       >
                         <Bell size={15} />
-                        {pushBusy ? tr("Подключаем…") : pushStatus?.enabled ? tr("Push-уведомления включены") : pushStatus?.publicKey ? tr("Включить push-уведомления") : tr("Push пока не настроен")}
+                        {pushBusy ? tr("Подключаем…") : tr("Включить push-уведомления")}
                       </button>
                       {!!notifications?.items.length && (
                         <button
