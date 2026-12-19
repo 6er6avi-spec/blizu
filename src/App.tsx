@@ -160,7 +160,7 @@ export default function App() {
     let socket: WebSocket;
     const refresh = () => {
       void qc.invalidateQueries({ queryKey: ["notifications", user.id] });
-      void qc.invalidateQueries({ queryKey: ["conversations", user.id] });
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
       void qc.invalidateQueries({ queryKey: ["conversation"] });
     };
     const connect = () => {
