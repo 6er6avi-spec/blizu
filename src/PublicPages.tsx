@@ -1,11 +1,13 @@
 import { useUiText } from "./lib";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, MapPin, Package, Plus } from "lucide-react";
+import { BadgeCheck, MapPin, MessageCircle, Package, Plus } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Listing } from "../shared/types";
 import type { CreateAction } from "./App";
 import { Empty, ErrorState, ListingCard, Loading } from "./components/ui";
-import { api, useI18n } from "./lib";
+import { api, useAuth, useI18n } from "./lib";
+import { ListingConversationForm } from "./components/ListingConversationForm";
 import { cityName } from "./market-copy";
 
 export function OrderHelpPage({ create }: { create: CreateAction }) {
@@ -71,10 +73,16 @@ type Provider = {
   bio: string;
 };
 
-export function PublicProviderPage() {
+export function PublicProviderPage({
+  authorize,
+}: {
+  authorize: (action: () => void) => void;
+}) {
   const tr = useUiText();
   const { id } = useParams();
   const { language, t } = useI18n();
+  const { user } = useAuth();
+  const [messageOpen, setMessageOpen] = useState(false);
   const query = useQuery({
     queryKey: ["provider", id],
     queryFn: ({ signal }) =>
@@ -112,7 +120,23 @@ export function PublicProviderPage() {
                 <p className="preserve-lines">{query.data.provider.bio}</p>
               )}
             </div>
+            {query.data.items.length > 0 && user?.id !== id && (
+              <button
+                type="button"
+                className="button primary public-provider-message"
+                onClick={() => authorize(() => setMessageOpen(true))}
+              >
+                <MessageCircle size={17} /> {tr("Написать")}
+              </button>
+            )}
           </section>
+          {messageOpen && (
+            <ListingConversationForm
+              listing={query.data.items[0]}
+              choices={query.data.items}
+              onClose={() => setMessageOpen(false)}
+            />
+          )}
           <h2 className="public-provider-list-title">
             <Package size={20} /> {tr("Объявления автора")}
           </h2>

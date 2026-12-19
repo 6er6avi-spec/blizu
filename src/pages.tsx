@@ -933,13 +933,25 @@ function ListingDetail({
           )}
           {!contact && (
             <p className="listing-detail-hint">
-              {source
-                ? tr(
-                    "Наличие и условия можно уточнить у автора в оригинальной публикации.",
-                  )
-                : tr(
-                    "Уточните наличие, цену или детали услуги в личном диалоге.",
-                  )}
+              {source ? (
+                tr(
+                  "Наличие и условия можно уточнить у автора в оригинальной публикации.",
+                )
+              ) : visible && !owner ? (
+                <>
+                  {tr("Наличие, цену и детали уточните у автора в личных сообщениях.")}{" "}
+                  <button
+                    type="button"
+                    className="listing-detail-hint-action"
+                    onClick={() => authorize(() => setMessageOpen(true))}
+                  >
+                    <MessageCircle size={15} aria-hidden="true" />
+                    {tr("Написать автору")}
+                  </button>
+                </>
+              ) : (
+                tr("Уточните наличие, цену или детали услуги в личном диалоге.")
+              )}
             </p>
           )}
           {!source && (

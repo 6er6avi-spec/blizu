@@ -9,18 +9,23 @@ import { Field, FormError, Modal } from "./ui";
 
 export function ListingConversationForm({
   listing,
+  choices,
   onClose,
 }: {
   listing: Listing;
+  // From the provider page: the author's listings, so the buyer picks what the chat is about.
+  choices?: Listing[];
   onClose: () => void;
 }) {
   const tr = useUiText();
   const [message, setMessage] = useState("");
+  const [selectedId, setSelectedId] = useState(listing.id);
+  const selected = choices?.find((item) => item.id === selectedId) ?? listing;
   const navigate = useNavigate();
   const client = useQueryClient();
   const send = useMutation({
     mutationFn: () =>
-      api<{ id: string }>(`/listings/${listing.id}/conversations`, {
+      api<{ id: string }>(`/listings/${selected.id}/conversations`, {
         method: "POST",
         body: json({ text: message }),
       }),
@@ -32,7 +37,9 @@ export function ListingConversationForm({
   });
   return (
     <Modal title={tr("Написать автору")} onClose={onClose}>
-      <p className="modal-description">{listing.title}</p>
+      {choices && choices.length > 1 ? null : (
+        <p className="modal-description">{selected.title}</p>
+      )}
       <form
         className="form-stack"
         onSubmit={(event) => {
@@ -40,6 +47,20 @@ export function ListingConversationForm({
           if (message.trim() && !send.isPending) send.mutate();
         }}
       >
+        {choices && choices.length > 1 && (
+          <Field label={tr("По какому объявлению")}>
+            <select
+              value={selectedId}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              {choices.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label={tr("Ваше сообщение")}>
           <textarea
             value={message}
