@@ -70,7 +70,12 @@ const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
     });
   }
 });
-const closeRealtime = attachRealtimeNotifications(\n  server,\n  store,\n  process.env.APP_ORIGIN ?? "http://localhost:5173",\n);\ncheckStaleOrders();
+const closeRealtime = attachRealtimeNotifications(
+  server,
+  store,
+  process.env.APP_ORIGIN ?? "http://localhost:5173",
+);
+checkStaleOrders();
 const timer = setInterval(() => {
   try {
     checkStaleOrders();
