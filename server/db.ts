@@ -81,7 +81,8 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS favorites (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, PRIMARY KEY(userId,listingId));
       CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, href TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt TEXT NOT NULL);\n      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(userId);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(userId);
       CREATE INDEX IF NOT EXISTS listings_filter ON listings(category,city);
       CREATE INDEX IF NOT EXISTS listings_provider ON listings(providerId,createdAt);
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
