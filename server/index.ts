@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { createResendLoginCodeSender } from "./email-auth.js";
-import { attachRealtimeNotifications } from "./realtime.js";\nimport { attachWebPushNotifications } from "./web-push.js";
+import { attachRealtimeNotifications } from "./realtime.js";
+import { attachWebPushNotifications } from "./web-push.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
@@ -76,6 +77,11 @@ const closeRealtime = attachRealtimeNotifications(
   store,
   process.env.APP_ORIGIN ?? "http://localhost:5173",
 );
+const closeWebPush = attachWebPushNotifications(store, {
+  publicKey: process.env.VAPID_PUBLIC_KEY ?? "",
+  privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
+  subject: process.env.VAPID_SUBJECT ?? "mailto:admin@blizu.club",
+});
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
@@ -87,7 +93,8 @@ const timer = setInterval(() => {
 timer.unref();
 const shutdown = () => {
   clearInterval(timer);
-  closeRealtime();\n  closeWebPush();
+  closeRealtime();
+  closeWebPush();
   server.close(() => {
     store.close();
     process.exit(0);
