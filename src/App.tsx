@@ -153,6 +153,46 @@ export default function App() {
     enabled: !!user,
     refetchInterval: 30000,
   });
+  useEffect(() => {
+    if (!user) return;
+    let stopped = false;
+    let retry = 0;
+    let timer: number | undefined;
+    let socket: WebSocket;
+    const refresh = () => {
+      void qc.invalidateQueries({ queryKey: ["notifications", user.id] });
+      void qc.invalidateQueries({ queryKey: ["conversations", user.id] });
+      void qc.invalidateQueries({ queryKey: ["conversation"] });
+    };
+    const connect = () => {
+      const url = new URL("/api/realtime", window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        retry = 0;
+        refresh();
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data));
+          if (message?.type === "refresh") refresh();
+        } catch {
+          // Ignore malformed or unknown realtime events.
+        }
+      };
+      socket.onclose = () => {
+        if (!stopped)
+          timer = window.setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
+      };
+      socket.onerror = () => socket.close();
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      socket?.close();
+    };
+  }, [user?.id, qc]);
   const clearNotifications = useMutation({
     mutationFn: () =>
       api("/notifications", { method: "DELETE", body: json({}) }),
