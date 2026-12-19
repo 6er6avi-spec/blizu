@@ -122,6 +122,7 @@ export function attachWebPushNotifications(store: Store, config: PushConfig) {
   if (publicBytes.length !== 65 || publicBytes[0] !== 4 || privateBytes.length !== 32)
     throw new Error("VAPID keys are invalid. Generate a P-256 key pair with scripts/generate-vapid-keys.mjs.");
   const unsubscribe = store.subscribeNotifications((userId, text, href, notificationId) => {
+    if (!text.startsWith("Новое сообщение:")) return;
     const subscriptions = store.all<SubscriptionRow>(
       "SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE userId=?",
       userId,
