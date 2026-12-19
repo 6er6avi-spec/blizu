@@ -40,7 +40,7 @@
     "react-router-dom": "^7.9.0",
     "sharp": "^0.35.5",
     "three": "^0.180.0",
-    "zod": "^4.1.0"
+    "ws": "8.22.1",\n    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",
