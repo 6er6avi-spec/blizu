@@ -770,7 +770,9 @@ Telegram подключён для переписок|Telegram connected for cha
 Отключить Telegram|Disconnect Telegram|Prekini vezu s Telegramom
 Отключаем…|Disconnecting…|Prekidanje veze…
 Создаём ссылку…|Creating link…|Kreiranje veze…
-Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.`;
+Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.
+Не пропускайте сообщения покупателей|Don't miss messages from buyers|Ne propuštajte poruke kupaca
+Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {

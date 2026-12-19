@@ -39,7 +39,7 @@ import { OrderProgress } from "./components/OrderProgress";
 import { getOrderAction } from "./order-state";
 import { BrandSpark } from "./components/BrandIllustration";
 import { cityName, orderHelpPath } from "./market-copy";
-import { ProfileEditor } from "./components/ProfileEditor";
+import { ProfileEditor, TelegramNotifyHint } from "./components/ProfileEditor";
 
 type WorkspaceData = {
   orders: Order[];
@@ -446,6 +446,7 @@ export function DashboardPage({
         <ErrorState error={error} retry={refetch} />
       ) : tab === "overview" ? (
         <>
+          {data.listings.length > 0 && <TelegramNotifyHint />}
           <div className="workspace-metrics">
             <Link to="/orders?phase=active">
               <span>

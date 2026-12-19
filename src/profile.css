@@ -245,3 +245,9 @@
 .profile-telegram-chat-link .button {
   min-height: 40px;
 }
+
+.telegram-notify-hint {
+  margin-bottom: 16px;
+  border-color: #f0c9b8;
+  background: #fff6f1;
+}
