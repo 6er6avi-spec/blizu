@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { createResendLoginCodeSender } from "./email-auth.js";
+import { attachRealtimeNotifications } from "./realtime.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
@@ -70,6 +71,11 @@ const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
     });
   }
 });
+const closeRealtime = attachRealtimeNotifications(
+  server,
+  store,
+  process.env.APP_ORIGIN ?? "http://localhost:5173",
+);
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
@@ -81,6 +87,7 @@ const timer = setInterval(() => {
 timer.unref();
 const shutdown = () => {
   clearInterval(timer);
+  closeRealtime();
   server.close(() => {
     store.close();
     process.exit(0);

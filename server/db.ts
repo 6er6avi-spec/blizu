@@ -7,6 +7,7 @@ import { migrateUnifiedConversations } from "./conversation-migration.js";
 
 export class Store {
   db: DatabaseSync;
+  private notificationListeners = new Set<(userId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -162,6 +163,10 @@ export class Store {
       throw error;
     }
   }
+  subscribeNotifications(listener: (userId: string) => void) {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
+  }
   notify(userId: string, text: string, href: string) {
     this.run(
       "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
@@ -171,6 +176,9 @@ export class Store {
       href,
       now(),
     );
+    queueMicrotask(() => {
+      for (const listener of this.notificationListeners) listener(userId);
+    });
   }
   event(orderId: string, status: string, note: string) {
     this.run(
