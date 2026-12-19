@@ -1766,6 +1766,8 @@ export function createApp(options: AppOptions = {}) {
         );
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,link.conversationId);
       }
+      const recipient = req.user!.id === order.customerId ? order.providerId : order.customerId;
+      store.notify(recipient, "Новое сообщение: " + order.title, link ? "/dashboard/messages/" + link.conversationId : "/orders/" + order.id);
     });
     res.status(201).json({ id });
   });
@@ -1919,7 +1921,7 @@ export function createApp(options: AppOptions = {}) {
     if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY)
       throw new HttpError(503, "Push-уведомления пока не настроены на сервере.");
     const input = z.object({
-      endpoint: z.string().url().refine((value) => value.startsWith("https://"), "Endpoint должен использовать HTTPS."),
+      endpoint: z.string().url().refine((value) => { const host = new URL(value).hostname.toLowerCase(); return new URL(value).protocol === "https:" && (host === "fcm.googleapis.com" || host === "updates.push.services.mozilla.com" || host === "web.push.apple.com" || host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com")); }, "Неподдерживаемый Push endpoint."),
       keys: z.object({ p256dh: z.string().min(40).max(200), auth: z.string().min(16).max(100) }),
     }).parse(req.body);
     store.run(
