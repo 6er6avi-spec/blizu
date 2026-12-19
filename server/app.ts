@@ -1912,7 +1912,16 @@ export function createApp(options: AppOptions = {}) {
     },
   );
   app.get("/api/push/status", requireUser, (req: AuthRequest, res) => {
-    res.json({ publicKey: process.env.VAPID_PUBLIC_KEY || null });
+    const subscribed = Boolean(
+      store.get(
+        "SELECT 1 AS active FROM push_subscriptions WHERE userId=? LIMIT 1",
+        req.user!.id,
+      ),
+    );
+    res.json({
+      publicKey: process.env.VAPID_PUBLIC_KEY || null,
+      subscribed,
+    });
   });
   app.post("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
     if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY)
