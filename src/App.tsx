@@ -151,7 +151,6 @@ export default function App() {
     queryKey: ["notifications", user?.id],
     queryFn: () => api<{ items: Notification[] }>("/notifications"),
     enabled: !!user,
-    refetchInterval: 30000,
   });
   useEffect(() => {
     if (!user) return;
