@@ -56,7 +56,7 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
     });
   });
 
-  const onUpgrade = (request: IncomingMessage, socket: NetSocket, head: Buffer) => {
+  const onUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     let pathname = "";
     try {
       pathname = new URL(request.url ?? "/", "http://localhost").pathname;
