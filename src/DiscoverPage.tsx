@@ -220,6 +220,9 @@ export function DiscoverPage({
         signal,
       }),
     placeholderData: keepPreviousData,
+    // Keep the public catalog fresh when another user publishes a listing.
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
   });
   const requests = useQuery({
     queryKey: ["discovery-requests", selectedCities],
