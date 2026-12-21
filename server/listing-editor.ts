@@ -26,7 +26,7 @@ const formatPrice = new Intl.NumberFormat("ru-RU", {
 
 type EditRow = Pick<
   Listing,
-  "id" | "providerId" | "title" | "description" | "category" | "city" | "price" | "negotiablePrice" | "unit" | "image"
+  "id" | "providerId" | "title" | "description" | "category" | "city" | "price" | "unit" | "image"
 > & {
   revision: number;
   photos: string;
