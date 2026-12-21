@@ -62,12 +62,12 @@ export function createListingEditor(store: Store, uploadDir: string) {
   }
 
   function read(id: string, actorId: string): ListingEditorData {
-    const { providerId, image, photos, imported, priceKnown, price, ...fields } =
+    const { providerId, image, photos, imported, priceKnown, price, negotiablePrice, ...fields } =
       editable(id, actorId);
     return {
       ...fields,
-      price: priceKnown ? price : null,
-      negotiablePrice: Boolean(fields.negotiablePrice),
+      price: priceKnown && !negotiablePrice ? price : null,
+      negotiablePrice: Boolean(negotiablePrice),
       photos: JSON.parse(photos) as string[],
       imported: Boolean(imported),
     };
