@@ -763,10 +763,11 @@ export function CreateModal({
                 className="button secondary full"
                 disabled={aiBusy}
                 onClick={async () => {
-                  const values: Record<string, string> = {
-                    ...draft,
-                    ...Object.fromEntries(new FormData(listingForm.current ?? undefined)),
-                  };
+                  const formValues: Record<string, string> = {};
+                  for (const [key, value] of new FormData(listingForm.current ?? undefined)) {
+                    formValues[key] = String(value);
+                  }
+                  const values = { ...draft, ...formValues };
                   const title = String(values.title ?? "").trim();
                   if (title.length < 5) {
                     setAiError(tr("Сначала укажите название предложения."));
