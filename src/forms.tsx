@@ -763,7 +763,7 @@ export function CreateModal({
                 className="button secondary full"
                 disabled={aiBusy}
                 onClick={async () => {
-                  const values = {
+                  const values: Record<string, string> = {
                     ...draft,
                     ...Object.fromEntries(new FormData(listingForm.current ?? undefined)),
                   };
