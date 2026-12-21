@@ -1160,7 +1160,8 @@ export function createApp(options: AppOptions = {}) {
           ...(publicContact && { publicContact }),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
-          providerVerified: Boolean(item.providerVerified),
+          serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
+        providerVerified: Boolean(item.providerVerified),
           negotiablePrice: Boolean(item.negotiablePrice),
           ...(member?.id === item.providerId || member?.isOperator
             ? {
@@ -1380,6 +1381,7 @@ export function createApp(options: AppOptions = {}) {
           .map((l) => ({
             ...l,
             tags: JSON.parse(String(l.tags)),
+            serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
             providerVerified: Boolean(l.providerVerified),
             negotiablePrice: Boolean(l.negotiablePrice),
           })),
