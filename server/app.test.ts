@@ -388,6 +388,50 @@ async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   return agent;
 }
 
+test("providers can publish and edit listings with a negotiable price", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const guest = request(f.app);
+    const base = {
+      title: "Помощь по дому",
+      description: "Мелкий ремонт и разные работы по дому в удобное время.",
+      category: "repair",
+      city: "Бар",
+      unit: "услуга",
+    };
+    await provider.post("/api/listings").send(base).expect(400);
+    const created = await provider.post("/api/listings").send({
+      ...base,
+      price: null,
+      negotiablePrice: true,
+    }).expect(201);
+    const path = `/api/listings/${created.body.id}`;
+    const detail = (await guest.get(path).expect(200)).body.item;
+    assert.equal(detail.negotiablePrice, true);
+    assert.equal(detail.price, 0);
+
+    const editor = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(editor.negotiablePrice, true);
+    assert.equal(editor.price, null);
+    const { id: _id, imported: _imported, ...fields } = editor;
+    await provider.patch(path).send({
+      ...fields,
+      revision: fields.revision,
+      price: 32,
+      negotiablePrice: false,
+    }).expect(200);
+    const updated = (await guest.get(path).expect(200)).body.item;
+    assert.equal(updated.negotiablePrice, false);
+    assert.equal(updated.price, 32);
+    const refreshed = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(refreshed.negotiablePrice, false);
+    assert.equal(refreshed.price, 32);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("Ollama chat works for guests, answers greetings locally and streams model text", async () => {
   const disabled = fixture();
   try {
