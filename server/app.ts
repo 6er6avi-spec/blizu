@@ -52,11 +52,12 @@ import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
+import { expandServiceArea } from "../shared/service-area.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -64,6 +65,11 @@ const category = z.enum(
   CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
 );
 const city = z.enum(CITIES);
+const serviceAreaType = z.enum(["selected", "coast", "country"]).default("selected");
+const serviceCities = z.preprocess((value) => {
+  if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
+  return value;
+}, z.array(city).max(CITIES.length).default([]));
 const cityList = z
   .string()
   .max(240)
@@ -106,6 +112,8 @@ const listingFields = z.object({
   description: text(20, 5000),
   category,
   city,
+  serviceAreaType,
+  serviceCities,
   unit: text(1, 40),
   telegram: telegramUsername.default(""),
   viber: viberNumber.default(""),
@@ -1033,11 +1041,11 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.category);
     }
     if (input.cities?.length) {
-      where.push(`l.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(l.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("l.city=?");
-      params.push(input.city);
+      where.push("(l.city=? OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     const search = input.q?.trim();
     if (search) {
@@ -1099,6 +1107,7 @@ export function createApp(options: AppOptions = {}) {
       )
       .map((l) => ({
         ...l,
+        serviceCities: JSON.parse(String((l as any).serviceCities ?? "[]")),
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
         negotiablePrice: Boolean(l.negotiablePrice),
@@ -1151,6 +1160,7 @@ export function createApp(options: AppOptions = {}) {
           ...(publicContact && { publicContact }),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
+          serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
           providerVerified: Boolean(item.providerVerified),
           negotiablePrice: Boolean(item.negotiablePrice),
           ...(member?.id === item.providerId || member?.isOperator
@@ -1221,6 +1231,7 @@ export function createApp(options: AppOptions = {}) {
       .map((item) => ({
         ...item,
         tags: JSON.parse(String(item.tags)),
+        serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
         providerVerified: Boolean(item.providerVerified),
         negotiablePrice: Boolean(item.negotiablePrice),
       }));
@@ -1314,13 +1325,15 @@ export function createApp(options: AppOptions = {}) {
           input.title,
           input.description,
           input.category,
-          input.city,
+          expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
           input.price ?? 0,
           Number(input.negotiablePrice),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
         );
+        for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+          store.run("INSERT OR IGNORE INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -1369,6 +1382,7 @@ export function createApp(options: AppOptions = {}) {
           .map((l) => ({
             ...l,
             tags: JSON.parse(String(l.tags)),
+            serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
             providerVerified: Boolean(l.providerVerified),
             negotiablePrice: Boolean(l.negotiablePrice),
           })),
@@ -1419,11 +1433,11 @@ export function createApp(options: AppOptions = {}) {
     if (!deliveryEnabled) where.push("r.kind='service'");
     const params: string[] = [];
     if (input.cities?.length) {
-      where.push(`r.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(r.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("r.city=?");
-      params.push(input.city);
+      where.push("(r.city=? OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     if (input.category && input.category !== "all") {
       where.push("r.category=?");
@@ -1437,12 +1451,11 @@ export function createApp(options: AppOptions = {}) {
       where.push("instr(casefold(r.title || ' ' || r.description),?)>0");
       params.push(input.q.toLocaleLowerCase("ru"));
     }
-    res.json({
-      items: store.all(
-        `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
-        ...params,
-      ),
-    });
+    const items = store.all<Record<string, unknown>>(
+      `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
+      ...params,
+    ).map((item) => ({ ...item, serviceCities: JSON.parse(String(item.serviceCities ?? "[]")) }));
+    res.json({ items });
   });
   app.post("/api/requests", requireUser, (req: AuthRequest, res) => {
     const input = z
@@ -1451,6 +1464,8 @@ export function createApp(options: AppOptions = {}) {
         description: text(15, 5000),
         category,
         city,
+        serviceAreaType,
+        serviceCities,
         budget: z.number().finite().min(0).max(1000000),
         kind: z.enum(["service", "delivery"]),
         productUrl: z.union([link, z.literal("")]).default(""),
@@ -1479,7 +1494,7 @@ export function createApp(options: AppOptions = {}) {
         input.title,
         input.description,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
+        expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
         input.budget,
         input.kind,
         input.productUrl,
@@ -1487,12 +1502,20 @@ export function createApp(options: AppOptions = {}) {
         "open",
         now(),
       );
+      for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+        store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
+      const requestedCities = expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]);
       const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
+        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id
+         WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%'
+         AND l.category=?
+         AND (l.city IN (${requestedCities.map(() => "?").join(",")})
+           OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${requestedCities.map(() => "?").join(",")}))
+           OR ?=?)
+         AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
-        input.city,
-        "Вся Черногория",
+        ...requestedCities,
+        ...requestedCities,
         input.kind,
         "delivery",
         req.user!.id,
@@ -1523,7 +1546,7 @@ export function createApp(options: AppOptions = {}) {
           ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
-    res.json({ item, offers });
+    res.json({ item: { ...item, serviceCities: JSON.parse(String((item as any).serviceCities ?? "[]")) }, offers });
   });
   app.post(
     "/api/requests/:id/offers",
@@ -1693,12 +1716,13 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
           ...l,
           tags: JSON.parse(l.tags),
+          serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
           negotiablePrice: !!l.negotiablePrice,

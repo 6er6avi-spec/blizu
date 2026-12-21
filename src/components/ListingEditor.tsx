@@ -9,10 +9,11 @@ import {
   type ListingUpdate,
 } from "../../shared/listing-edit";
 import { listingPriceUnits } from "../../shared/assistant-stream";
-import { CATEGORIES, CITIES } from "../../shared/types";
+import { CATEGORIES } from "../../shared/types";
 import { api, json, useI18n, useToast, useUiText } from "../lib";
-import { categoryName, cityName } from "../market-copy";
+import { categoryName } from "../market-copy";
 import { ListingPhoto } from "./ListingPhoto";
+import { ServiceAreaPicker } from "./ServiceAreaPicker";
 import { ErrorState, Field, FormError, Loading, Modal } from "./ui";
 
 type Photo = { key: string } & ({ url: string } | { file: File });
@@ -127,6 +128,8 @@ function ListingEditorForm({
         description: value("description"),
         category: value("category"),
         city: value("city"),
+        serviceAreaType: value("serviceAreaType") as ListingUpdate["serviceAreaType"],
+        serviceCities: JSON.parse(value("serviceCities") || "[]") as string[],
         price: negotiablePrice || value("price") === "" ? null : Number(value("price")),
         negotiablePrice,
         unit: value("unit"),
@@ -203,11 +206,7 @@ function ListingEditorForm({
                 ))}
               </select>
             </Field>
-            <Field label={tr("Город")}>
-              <select name="city" defaultValue={data.city} required>
-                {CITIES.map((city) => <option key={city} value={city}>{cityName(city, language)}</option>)}
-              </select>
-            </Field>
+            <ServiceAreaPicker defaultCities={data.serviceCities} defaultType={data.serviceAreaType} />
             <div className="price-field-with-toggle">
               <Field label={tr("Цена в евро")}>
                 <input ref={priceInput} name="price" type="number" inputMode="decimal" min={0} max={1000000}

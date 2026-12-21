@@ -62,7 +62,19 @@ export class Store {
         category TEXT NOT NULL, city TEXT NOT NULL, budget REAL NOT NULL CHECK(budget>=0), kind TEXT NOT NULL,
         productUrl TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', createdAt TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS offers (
+      CREATE TABLE IF NOT EXISTS listing_service_cities (
+        listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(listingId,city)
+      );
+      CREATE INDEX IF NOT EXISTS listing_service_cities_city ON listing_service_cities(city,listingId);
+      CREATE TABLE IF NOT EXISTS request_service_cities (
+        requestId TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(requestId,city)
+      );
+      CREATE INDEX IF NOT EXISTS request_service_cities_city ON request_service_cities(city,requestId);
+            CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id), providerId TEXT NOT NULL REFERENCES users(id),
         price REAL NOT NULL CHECK(price>0), message TEXT NOT NULL, eta TEXT NOT NULL, createdAt TEXT NOT NULL,
         UNIQUE(requestId, providerId)

@@ -18,6 +18,7 @@ import { CATEGORIES, CITIES, type Listing } from "../shared/types";
 import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { TelegramLoginWidget } from "./components/TelegramLoginWidget";
+import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
 import { categoryName, cityName } from "./market-copy";
 import { chatStreamType, readJsonLines, type RequestDraft } from "../shared/assistant-stream";
 
@@ -27,6 +28,15 @@ export type CreatePreset = Partial<Listing> & {
   origin?: string;
   request?: Pick<RequestDraft, "description" | "budget">;
 };
+function savedServiceCities(value: string | undefined, fallback: string) {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    return Array.isArray(parsed) && parsed.length ? parsed.filter((city): city is string => typeof city === "string") : [fallback];
+  } catch {
+    return [fallback];
+  }
+}
+
 const categoryImage: Record<string, string> = {
   repair: "repair",
   food: "food",
@@ -884,18 +894,10 @@ export function CreateModal({
               </select>
             </Field>
           )}
-          <Field label={tr("Город")}>
-            <select
-              name="city"
-              defaultValue={draft.city ?? preset?.city ?? user?.city ?? "Будва"}
-            >
-              {CITIES.filter((c) => c !== "Вся Черногория").map((c) => (
-                <option key={c} value={c}>
-                  {cityName(c, language)}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <ServiceAreaPicker
+            defaultCities={savedServiceCities(draft.serviceCities, draft.city ?? preset?.city ?? user?.city ?? "Будва")}
+            defaultType={(draft.serviceAreaType as "selected" | "coast" | "country") ?? "selected"}
+          />
         </div>
           </>
         )}
