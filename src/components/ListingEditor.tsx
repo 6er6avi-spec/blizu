@@ -208,18 +208,21 @@ function ListingEditorForm({
                 {CITIES.map((city) => <option key={city} value={city}>{cityName(city, language)}</option>)}
               </select>
             </Field>
-            <Field label={tr("Цена в евро")}>
-              <input ref={priceInput} name="price" type="number" inputMode="decimal" min={0} max={1000000}
-                step="0.01" defaultValue={data.price ?? ""} required={!data.imported && !negotiablePrice} />
+            <div className="price-field-with-toggle">
+              <Field label={tr("Цена в евро")}>
+                <input ref={priceInput} name="price" type="number" inputMode="decimal" min={0} max={1000000}
+                  step="0.01" defaultValue={data.price ?? ""} required={!data.imported && !negotiablePrice} />
+              </Field>
               <label className="negotiable-price-toggle">
-              <input type="checkbox" name="negotiablePrice" checked={negotiablePrice}
-                onChange={(event) => {
-                  setNegotiablePrice(event.currentTarget.checked);
-                  if (event.currentTarget.checked && priceInput.current) priceInput.current.value = "";
-                }} />
+                <input type="checkbox" name="negotiablePrice" checked={negotiablePrice}
+                  aria-label={tr("Договорная цена")}
+                  onChange={(event) => {
+                    setNegotiablePrice(event.currentTarget.checked);
+                    if (event.currentTarget.checked && priceInput.current) priceInput.current.value = "";
+                  }} />
                 <span>{tr("Договорная цена")}</span>
               </label>
-            </Field>
+            </div>
             <Field label={tr("Единица цены")}>
               <select name="unit" defaultValue={data.unit}>
                 {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
