@@ -775,7 +775,7 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
-                    const result = await api<{ answer?: string }>("/assistant/chat", {
+                    const result = await api<{ answer?: string; action?: unknown }>("/assistant/chat", {
                       method: "POST",
                       body: json({
                         language,
@@ -795,6 +795,9 @@ export function CreateModal({
                         ].join("\n"),
                       }),
                     });
+                    if (result.action) {
+                      throw new Error(tr("ИИ вернул не текст описания. Попробуйте уточнить исходные данные."));
+                    }
                     const description = result.answer?.trim();
                     if (!description || description.length < 20) {
                       throw new Error(tr("ИИ не смог подготовить описание. Добавьте несколько подробностей вручную."));
