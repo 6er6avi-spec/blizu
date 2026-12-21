@@ -19,7 +19,7 @@ import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { TelegramLoginWidget } from "./components/TelegramLoginWidget";
 import { categoryName, cityName } from "./market-copy";
-import type { RequestDraft } from "../shared/assistant-stream";
+import { chatStreamType, readJsonLines, type RequestDraft } from "../shared/assistant-stream";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -776,8 +776,13 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
-                    const result = await api<{ answer?: string; action?: unknown }>("/assistant/chat", {
+                    const response = await fetch("/api/assistant/chat", {
                       method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Accept: chatStreamType,
+                      },
+                      credentials: "same-origin",
                       body: json({
                         language,
                         history: [],
@@ -796,10 +801,32 @@ export function CreateModal({
                         ].join("\n"),
                       }),
                     });
-                    if (result.action) {
-                      throw new Error(tr("ИИ вернул не текст описания. Попробуйте уточнить исходные данные."));
+                    if (!response.ok || !response.body) {
+                      throw new Error(tr("Не удалось связаться с ИИ-помощником."));
                     }
-                    const description = result.answer?.trim();
+                    let answer = "";
+                    let done = false;
+                    for await (const chunk of readJsonLines(response.body)) {
+                      if (!chunk || typeof chunk !== "object" || "error" in chunk) {
+                        throw new Error(tr("Ошибка ответа ИИ-помощника."));
+                      }
+                      if ("delta" in chunk && typeof chunk.delta === "string") {
+                        answer += chunk.delta;
+                      }
+                      if ("result" in chunk && chunk.result && typeof chunk.result === "object") {
+                        const result = chunk.result as { answer?: string; action?: unknown };
+                        if (result.action) {
+                          throw new Error(tr("ИИ вернул не текст описания. Попробуйте уточнить исходные данные."));
+                        }
+                        if (typeof result.answer === "string") answer = result.answer;
+                      }
+                      if ("done" in chunk && chunk.done === true) {
+                        done = true;
+                        break;
+                      }
+                    }
+                    if (!done) throw new Error(tr("ИИ не завершил подготовку описания."));
+                    const description = answer.trim();
                     if (!description || description.length < 20) {
                       throw new Error(tr("ИИ не смог подготовить описание. Добавьте несколько подробностей вручную."));
                     }
