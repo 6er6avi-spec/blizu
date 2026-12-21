@@ -511,7 +511,7 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
-  const [listingPhoto, setListingPhoto] = useState<File | null>(null);
+  const [listingPhotos, setListingPhotos] = useState<File[]>([]);
   const [listingStep, setListingStep] = useState(0);
   const [draftRevision, setDraftRevision] = useState(0);
   const [aiBusy, setAiBusy] = useState(false);
@@ -554,7 +554,7 @@ export function CreateModal({
           price: Number(values.price),
           image: categoryImage[selectedCategory] ?? "home",
         }));
-        if (listingPhoto) payload.append("photo", listingPhoto);
+        for (const photo of listingPhotos) payload.append("photos", photo);
         return api<{ id: string }>("/listings", {
           method: "POST",
           body: payload,
@@ -933,26 +933,31 @@ export function CreateModal({
         </div>
         {kind === "listing" && (
           <Field
-            label={tr("Фотография объявления")}
-            hint={tr("Можно загрузить своё фото. Если его нет, останется стандартная иллюстрация категории.")}
+            label={tr("Фотографии объявления")}
+            hint={tr("Можно выбрать до 12 фотографий. Если их нет, останется стандартная иллюстрация категории.")}
           >
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => setListingPhoto(event.target.files?.[0] ?? null)}
+              multiple
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                setListingPhotos((current) => [...current, ...selected].slice(0, 12));
+                event.target.value = "";
+              }}
             />
-            {listingPhoto && (
-              <p className="form-hint">
-                {listingPhoto.name} · {Math.ceil(listingPhoto.size / 1024)} КБ
+            {listingPhotos.map((photo, index) => (
+              <p className="form-hint" key={`${photo.name}-${photo.lastModified}-${index}`}>
+                {photo.name} · {Math.ceil(photo.size / 1024)} КБ
                 <button
                   type="button"
                   className="button secondary"
-                  onClick={() => setListingPhoto(null)}
+                  onClick={() => setListingPhotos((current) => current.filter((_, i) => i !== index))}
                 >
                   {tr("Убрать фото")}
                 </button>
               </p>
-            )}
+            ))}
           </Field>
         )}
         {kind === "listing" && (
