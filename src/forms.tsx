@@ -902,47 +902,50 @@ export function CreateModal({
         {(kind !== "listing" || listingStep === 2) && (
           <>
         <div className="form-row">
-          <Field
-            label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
-            hint={
-              kind === "listing"
-                ? undefined
-                : tr("Можно оставить 0 — обсудите в откликах.")
-            }
-          >
-            <input
-              name={kind === "listing" ? "price" : "budget"}
-              type="number"
-              min={kind === "listing" ? 1 : 0}
-              max={1000000}
-              step="0.01"
-              defaultValue={
-                draft[kind === "listing" ? "price" : "budget"] ??
-                requestPreset?.budget ??
-                preset?.price ??
-                ""
+          <div className="price-field-with-toggle">
+            <Field
+              label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
+              hint={
+                kind === "listing"
+                  ? undefined
+                  : tr("Можно оставить 0 — обсудите в откликах.")
               }
-              required={kind === "listing" && draft.negotiablePrice !== "on"}
-              placeholder={tr("По договорённости")}
-            />
+            >
+              <input
+                name={kind === "listing" ? "price" : "budget"}
+                type="number"
+                min={kind === "listing" ? 1 : 0}
+                max={1000000}
+                step="0.01"
+                defaultValue={
+                  draft[kind === "listing" ? "price" : "budget"] ??
+                  requestPreset?.budget ??
+                  preset?.price ??
+                  ""
+                }
+                required={kind === "listing" && draft.negotiablePrice !== "on"}
+                placeholder={tr("По договорённости")}
+              />
+            </Field>
             {kind === "listing" && (
               <label className="negotiable-price-toggle">
-              <input
-                type="checkbox"
-                name="negotiablePrice"
-                defaultChecked={draft.negotiablePrice === "on"}
-                onChange={(event) => {
-                  const priceInput = listingForm.current?.elements.namedItem("price") as HTMLInputElement | null;
-                  if (priceInput) {
-                    priceInput.required = !event.currentTarget.checked;
-                    if (event.currentTarget.checked) priceInput.value = "";
-                  }
-                }}
-              />
+                <input
+                  type="checkbox"
+                  name="negotiablePrice"
+                  defaultChecked={draft.negotiablePrice === "on"}
+                  aria-label={tr("Договорная цена")}
+                  onChange={(event) => {
+                    const priceInput = listingForm.current?.elements.namedItem("price") as HTMLInputElement | null;
+                    if (priceInput) {
+                      priceInput.required = !event.currentTarget.checked;
+                      if (event.currentTarget.checked) priceInput.value = "";
+                    }
+                  }}
+                />
                 <span>{tr("Договорная цена")}</span>
               </label>
             )}
-          </Field>
+          </div>
           {kind === "listing" && (
             <Field label={tr("За что")}>
               <select
