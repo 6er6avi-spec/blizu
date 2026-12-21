@@ -136,7 +136,9 @@ export function createListingEditor(store: Store, uploadDir: string) {
     if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
       throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
 
-    const serviceCities = expandServiceArea(input.serviceAreaType, input.serviceCities);
+    const serviceCities = input.serviceAreaType === "selected" && input.serviceCities.length === 1 && input.serviceCities[0] === current.city && input.city !== current.city
+      ? [input.city]
+      : expandServiceArea(input.serviceAreaType, input.serviceCities);
     const created: string[] = [];
     try {
       if (files.length) await mkdir(resolve(uploadDir, "listings"), { recursive: true });
