@@ -663,7 +663,7 @@ export function CreateModal({
           const values = Object.fromEntries(
             new FormData(event.currentTarget),
           ) as Record<string, string>;
-          const next = { ...drafts, [kind]: values };
+          const next = { ...drafts, [kind]: { ...drafts[kind], ...values } };
           setDrafts(next);
           try {
             sessionStorage.setItem(draftKey, JSON.stringify(next));
