@@ -52,11 +52,12 @@ import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
+import { expandServiceArea, type ServiceAreaType } from "../shared/service-area.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,COALESCE((SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id),json_array(r.city)) serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -64,6 +65,11 @@ const category = z.enum(
   CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
 );
 const city = z.enum(CITIES);
+const serviceAreaType = z.enum(["selected", "coast", "country"]).default("selected");
+const serviceCities = z.preprocess((value) => {
+  if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
+  return value;
+}, z.array(city).max(CITIES.length).optional());
 const cityList = z
   .string()
   .max(240)
@@ -106,6 +112,8 @@ const listingFields = z.object({
   description: text(20, 5000),
   category,
   city,
+  serviceAreaType,
+  serviceCities,
   unit: text(1, 40),
   telegram: telegramUsername.default(""),
   viber: viberNumber.default(""),
