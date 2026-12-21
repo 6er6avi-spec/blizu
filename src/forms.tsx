@@ -550,7 +550,8 @@ export function CreateModal({
       if (kind === "listing") {
         const listing = {
           ...body,
-          price: Number(values.price),
+          price: values.negotiablePrice === "on" || values.price === "" ? null : Number(values.price),
+          negotiablePrice: values.negotiablePrice === "on",
           image: categoryImage[selectedCategory] ?? "home",
         };
         if (!listingPhotos.length) {
@@ -918,10 +919,27 @@ export function CreateModal({
                 preset?.price ??
                 ""
               }
-              required={kind === "listing"}
+              required={kind === "listing" && draft.negotiablePrice !== "on"}
               placeholder={tr("По договорённости")}
             />
           </Field>
+          {kind === "listing" && (
+            <label className="negotiable-price-toggle">
+              <input
+                type="checkbox"
+                name="negotiablePrice"
+                defaultChecked={draft.negotiablePrice === "on"}
+                onChange={(event) => {
+                  const priceInput = listingForm.current?.elements.namedItem("price") as HTMLInputElement | null;
+                  if (priceInput) {
+                    priceInput.required = !event.currentTarget.checked;
+                    if (event.currentTarget.checked) priceInput.value = "";
+                  }
+                }}
+              />
+              <span>{tr("Договорная цена")}</span>
+            </label>
+          )}
           {kind === "listing" && (
             <Field label={tr("За что")}>
               <select
