@@ -511,28 +511,34 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
+  const [listingPhoto, setListingPhoto] = useState<File | null>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: async (f: FormData) => {
+      const values = { ...draft, ...Object.fromEntries(f) };
       const body = {
-        ...Object.fromEntries(f),
+        ...values,
         kind: kind === "delivery" ? "delivery" : "service",
         category: kind === "delivery" ? "delivery" : selectedCategory,
       };
-      if (kind === "listing")
+      if (kind === "listing") {
+        const payload = new FormData();
+        payload.append("data", JSON.stringify({
+          ...body,
+          price: Number(values.price),
+          image: categoryImage[selectedCategory] ?? "home",
+        }));
+        if (listingPhoto) payload.append("photos", listingPhoto);
         return api<{ id: string }>("/listings", {
           method: "POST",
-          body: json({
-            ...body,
-            price: Number(f.get("price")),
-            image: categoryImage[selectedCategory] ?? "home",
-          }),
+          body: payload,
         });
+      }
       return api<{ id: string }>("/requests", {
         method: "POST",
-        body: json({ ...body, budget: Number(f.get("budget") || 0) }),
+        body: json({ ...body, budget: Number(values.budget || 0) }),
       });
     },
     onSuccess: (result) => {
@@ -792,6 +798,30 @@ export function CreateModal({
             </Field>
           )}
         </div>
+        {kind === "listing" && (
+          <Field
+            label={tr("Фотография объявления")}
+            hint={tr("Можно загрузить своё фото. Если его нет, останется стандартная иллюстрация категории.")}
+          >
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => setListingPhoto(event.target.files?.[0] ?? null)}
+            />
+            {listingPhoto && (
+              <p className="form-hint">
+                {listingPhoto.name} · {Math.ceil(listingPhoto.size / 1024)} КБ
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setListingPhoto(null)}
+                >
+                  {tr("Убрать фото")}
+                </button>
+              </p>
+            )}
+          </Field>
+        )}
         {kind === "listing" && (
           <details
             className="listing-contact-fields"
