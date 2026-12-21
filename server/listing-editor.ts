@@ -68,7 +68,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
       editable(id, actorId);
     return {
       ...fields,
-      serviceAreaType: JSON.parse(serviceCities).length === 13 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
+      serviceAreaType: JSON.parse(serviceCities).length === 12 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
       serviceCities: JSON.parse(serviceCities) as string[],
       price: priceKnown && !negotiablePrice ? price : null,
       negotiablePrice: Boolean(negotiablePrice),
