@@ -462,7 +462,7 @@ export function seedDemo(store: Store) {
       reviews,
     ] of listings)
       store.run(
-        "INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,tags,reviewCount,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         String(id),
         String(provider),
         String(title),
