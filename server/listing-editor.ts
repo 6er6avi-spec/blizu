@@ -32,6 +32,7 @@ type EditRow = Pick<
   photos: string;
   imported: number;
   priceKnown: number;
+  negotiablePrice: number;
   telegram: string;
   viber: string;
 };
@@ -163,7 +164,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
             id, input.telegram, input.viber,
           );
         } else store.run("DELETE FROM listing_contacts WHERE listingId=?", id);
-        if (current.imported && (input.price !== (current.priceKnown ? current.price : null) || input.negotiablePrice)) {
+        if (current.imported && (input.price !== (current.priceKnown ? current.price : null) || Boolean(input.negotiablePrice) !== Boolean(current.negotiablePrice))) {
           const label = input.negotiablePrice ? "По договорённости" : input.price === null ? "Цена не указана"
             : input.price === 0 ? "Бесплатно" : formatPrice.format(input.price);
           store.run(
