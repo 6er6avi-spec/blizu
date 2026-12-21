@@ -513,6 +513,13 @@ export function CreateModal({
   );
   const [listingPhoto, setListingPhoto] = useState<File | null>(null);
   const [listingStep, setListingStep] = useState(0);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const aiStatus = useQuery({
+    queryKey: ["meta"],
+    queryFn: () => api<{ assistantEnabled?: boolean }>("/meta"),
+  });
   const listingForm = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -649,7 +656,7 @@ export function CreateModal({
       </div>
       <form
         ref={listingForm}
-        key={kind}
+        key={`${kind}-${draftRevision}`}
         className="form-stack"
         onSubmit={submit}
         onChange={(event) => {
@@ -737,7 +744,7 @@ export function CreateModal({
               (kind === "listing" ? preset?.description : requestPreset?.description) ??
               ""
             }
-            required
+            required={kind !== "listing" || !aiStatus.data?.assistantEnabled}
             minLength={kind === "listing" ? 20 : 15}
             maxLength={5000}
             rows={4}
@@ -748,6 +755,73 @@ export function CreateModal({
             }
           />
         </Field>
+        {kind === "listing" && (
+          <div className="form-stack">
+            {aiStatus.data?.assistantEnabled ? (
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={aiBusy}
+                onClick={async () => {
+                  const values = {
+                    ...draft,
+                    ...Object.fromEntries(new FormData(listingForm.current ?? undefined)),
+                  };
+                  const title = String(values.title ?? "").trim();
+                  if (title.length < 5) {
+                    setAiError(tr("Сначала укажите название предложения."));
+                    return;
+                  }
+                  setAiBusy(true);
+                  setAiError("");
+                  try {
+                    const result = await api<{ answer?: string }>("/assistant/chat", {
+                      method: "POST",
+                      body: json({
+                        language,
+                        history: [],
+                        message: [
+                          "Напиши только текст описания для объявления на маркетплейсе Blizu.",
+                          "Не создавай черновик, не публикуй объявление и не вызывай инструменты.",
+                          "Используй исключительно указанные факты. Не придумывай опыт, гарантии, сроки, материалы, характеристики или условия.",
+                          "Если данных мало, сформулируй короткое нейтральное описание без новых фактов.",
+                          "Верни 2–4 предложения без заголовка и пояснений.",
+                          `Название: ${title}`,
+                          `Категория: ${String(values.category ?? selectedCategory)}`,
+                          `Город: ${String(values.city ?? user?.city ?? "Будва")}`,
+                          `Цена: ${String(values.price ?? "")} EUR`,
+                          `Единица цены: ${String(values.unit ?? "услуга")}`,
+                          `Черновые заметки автора: ${String(values.description ?? "")}`,
+                        ].join("\n"),
+                      }),
+                    });
+                    const description = result.answer?.trim();
+                    if (!description || description.length < 20) {
+                      throw new Error(tr("ИИ не смог подготовить описание. Добавьте несколько подробностей вручную."));
+                    }
+                    const next = { ...drafts, listing: { ...values, description } };
+                    setDrafts(next);
+                    try {
+                      sessionStorage.setItem(draftKey, JSON.stringify(next));
+                    } catch {}
+                    setDraftRevision((version) => version + 1);
+                  } catch (error) {
+                    setAiError((error as Error).message);
+                  } finally {
+                    setAiBusy(false);
+                  }
+                }}
+              >
+                {aiBusy ? tr("ИИ готовит описание…") : tr("Составить описание с ИИ")}
+              </button>
+            ) : (
+              <p className="form-hint">
+                {tr("ИИ-помощник пока не подключён на сервере. Можно заполнить описание самостоятельно.")}
+              </p>
+            )}
+            {aiError && <FormError message={aiError} />}
+          </div>
+        )}
           </>
         )}
         {(kind !== "listing" || listingStep === 1) && (
