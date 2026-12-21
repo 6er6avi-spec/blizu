@@ -12,6 +12,7 @@ import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
 import { chatStreamType, readJsonLines } from "../shared/assistant-stream.js";
+import sharp from "sharp";
 
 test("catalog filters are applied before pagination and include a stable total", async () => {
   const f = fixture();
@@ -101,6 +102,45 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+
+test("providers can upload multiple photos when creating a listing", async () => {
+  const f = fixture();
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const photo = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#d94b4b" },
+    }).png().toBuffer();
+    const secondPhoto = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#3974c6" },
+    }).png().toBuffer();
+    const created = await agent
+      .post("/api/listings")
+      .field("data", JSON.stringify({
+        title: "Photo upload test listing",
+        description: "A sufficiently detailed description for the uploaded photo test.",
+        category: "repair",
+        city: "Будва",
+        price: 25,
+        unit: "услуга",
+        image: "repair",
+      }))
+      .attach("photos", photo, "listing.png")
+      .attach("photos", secondPhoto, "listing-second.png")
+      .expect(201);
+    const editor = await agent
+      .get(`/api/listings/${created.body.id}/edit`)
+      .expect(200);
+    assert.equal(editor.body.photos.length, 2);
+    for (const photoUrl of editor.body.photos) {
+      const file = String(photoUrl).split("/").at(-1);
+      assert.match(file, /^edit-[a-f0-9]{32}\.webp$/);
+      await agent.get(`/api/listing-images/${created.body.id}/${file}`).expect(200);
+    }
+  } finally {
+    f.cleanup();
+  }
+});
 test("charter acceptance is required before member API access and is versioned", async () => {
   const f = fixture(true, true, undefined, true);
   f.store.run(

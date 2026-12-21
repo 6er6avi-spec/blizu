@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -19,7 +19,7 @@ import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { TelegramLoginWidget } from "./components/TelegramLoginWidget";
 import { categoryName, cityName } from "./market-copy";
-import type { RequestDraft } from "../shared/assistant-stream";
+import { chatStreamType, readJsonLines, type RequestDraft } from "../shared/assistant-stream";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -511,28 +511,65 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
+  const [listingPhotos, setListingPhotos] = useState<File[]>([]);
+  const [listingStep, setListingStep] = useState(0);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const aiStatus = useQuery({
+    queryKey: ["meta"],
+    queryFn: () => api<{ assistantEnabled?: boolean }>("/meta"),
+  });
+  const listingForm = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: async (f: FormData) => {
-      const body = {
+      const values: Record<string, string> = {
+        ...(kind === "listing"
+          ? {
+              title: preset?.title ?? "",
+              description: preset?.description ?? "",
+              category: preset?.category ?? selectedCategory,
+              city: preset?.city ?? user?.city ?? "Будва",
+              price: String(preset?.price ?? ""),
+              unit: preset?.unit ?? "услуга",
+              telegram: "",
+              viber: "",
+            }
+          : {}),
+        ...draft,
         ...Object.fromEntries(f),
+      };
+      const body = {
+        ...values,
         kind: kind === "delivery" ? "delivery" : "service",
         category: kind === "delivery" ? "delivery" : selectedCategory,
       };
-      if (kind === "listing")
+      if (kind === "listing") {
+        const listing = {
+          ...body,
+          price: Number(values.price),
+          image: categoryImage[selectedCategory] ?? "home",
+        };
+        if (!listingPhotos.length) {
+          return api<{ id: string }>("/listings", {
+            method: "POST",
+            body: json(listing),
+          });
+        }
+        const payload = new FormData();
+        payload.append("data", JSON.stringify(listing));
+        for (const photo of listingPhotos) payload.append("photos", photo);
         return api<{ id: string }>("/listings", {
           method: "POST",
-          body: json({
-            ...body,
-            price: Number(f.get("price")),
-            image: categoryImage[selectedCategory] ?? "home",
-          }),
+          body: payload,
         });
+      }
       return api<{ id: string }>("/requests", {
         method: "POST",
-        body: json({ ...body, budget: Number(f.get("budget") || 0) }),
+        body: json({ ...body, budget: Number(values.budget || 0) }),
       });
     },
     onSuccess: (result) => {
@@ -625,14 +662,15 @@ export function CreateModal({
         </button>
       </div>
       <form
-        key={kind}
+        ref={listingForm}
+        key={`${kind}-${draftRevision}`}
         className="form-stack"
         onSubmit={submit}
         onChange={(event) => {
           const values = Object.fromEntries(
             new FormData(event.currentTarget),
           ) as Record<string, string>;
-          const next = { ...drafts, [kind]: values };
+          const next = { ...drafts, [kind]: { ...drafts[kind], ...values } };
           setDrafts(next);
           try {
             sessionStorage.setItem(draftKey, JSON.stringify(next));
@@ -645,6 +683,8 @@ export function CreateModal({
             {tr("Черновик сохранён в этой вкладке")}
           </p>
         )}
+        {(kind !== "listing" || listingStep === 0) && (
+          <>
         <Field
           label={
             kind === "listing"
@@ -711,7 +751,7 @@ export function CreateModal({
               (kind === "listing" ? preset?.description : requestPreset?.description) ??
               ""
             }
-            required
+            required={kind !== "listing" || !aiStatus.data?.assistantEnabled}
             minLength={kind === "listing" ? 20 : 15}
             maxLength={5000}
             rows={4}
@@ -722,6 +762,108 @@ export function CreateModal({
             }
           />
         </Field>
+        {kind === "listing" && (
+          <div className="form-stack">
+            {aiStatus.data?.assistantEnabled ? (
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={aiBusy}
+                onClick={async () => {
+                  const formValues: Record<string, string> = {};
+                  for (const [key, value] of new FormData(listingForm.current ?? undefined)) {
+                    formValues[key] = String(value);
+                  }
+                  const values = { ...draft, ...formValues };
+                  const title = String(values.title ?? "").trim();
+                  if (title.length < 5) {
+                    setAiError(tr("Сначала укажите название предложения."));
+                    return;
+                  }
+                  setAiBusy(true);
+                  setAiError("");
+                  try {
+                    const response = await fetch("/api/assistant/chat", {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Accept: chatStreamType,
+                      },
+                      credentials: "same-origin",
+                      body: json({
+                        language,
+                        history: [],
+                        message: [
+                          "Напиши только текст описания для объявления на маркетплейсе Blizu.",
+                          "Не создавай черновик, не публикуй объявление и не вызывай инструменты.",
+                          "Используй исключительно указанные факты. Не придумывай опыт, гарантии, сроки, материалы, характеристики или условия.",
+                          "Если данных мало, сформулируй короткое нейтральное описание без новых фактов.",
+                          "Верни 2–4 предложения без заголовка и пояснений.",
+                          `Название: ${title}`,
+                          `Категория: ${String(values.category ?? selectedCategory)}`,
+                          `Город: ${String(values.city ?? user?.city ?? "Будва")}`,
+                          `Цена: ${String(values.price ?? "")} EUR`,
+                          `Единица цены: ${String(values.unit ?? "услуга")}`,
+                          `Черновые заметки автора: ${String(values.description ?? "")}`,
+                        ].join("\n"),
+                      }),
+                    });
+                    if (!response.ok || !response.body) {
+                      throw new Error(tr("Не удалось связаться с ИИ-помощником."));
+                    }
+                    let answer = "";
+                    let done = false;
+                    for await (const chunk of readJsonLines(response.body)) {
+                      if (!chunk || typeof chunk !== "object" || "error" in chunk) {
+                        throw new Error(tr("Ошибка ответа ИИ-помощника."));
+                      }
+                      if ("delta" in chunk && typeof chunk.delta === "string") {
+                        answer += chunk.delta;
+                      }
+                      if ("result" in chunk && chunk.result && typeof chunk.result === "object") {
+                        const result = chunk.result as { answer?: string; action?: unknown };
+                        if (result.action) {
+                          throw new Error(tr("ИИ вернул не текст описания. Попробуйте уточнить исходные данные."));
+                        }
+                        if (typeof result.answer === "string") answer = result.answer;
+                      }
+                      if ("done" in chunk && chunk.done === true) {
+                        done = true;
+                        break;
+                      }
+                    }
+                    if (!done) throw new Error(tr("ИИ не завершил подготовку описания."));
+                    const description = answer.trim();
+                    if (!description || description.length < 20) {
+                      throw new Error(tr("ИИ не смог подготовить описание. Добавьте несколько подробностей вручную."));
+                    }
+                    const next = { ...drafts, listing: { ...values, description } };
+                    setDrafts(next);
+                    try {
+                      sessionStorage.setItem(draftKey, JSON.stringify(next));
+                    } catch {}
+                    setDraftRevision((version) => version + 1);
+                  } catch (error) {
+                    setAiError((error as Error).message);
+                  } finally {
+                    setAiBusy(false);
+                  }
+                }}
+              >
+                {aiBusy ? tr("ИИ готовит описание…") : tr("Составить описание с ИИ")}
+              </button>
+            ) : (
+              <p className="form-hint">
+                {tr("ИИ-помощник пока не подключён на сервере. Можно заполнить описание самостоятельно.")}
+              </p>
+            )}
+            {aiError && <FormError message={aiError} />}
+          </div>
+        )}
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 1) && (
+          <>
         <div className="form-row">
           {kind !== "delivery" && (
             <Field label={tr("Категория")}>
@@ -751,6 +893,10 @@ export function CreateModal({
             </select>
           </Field>
         </div>
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 2) && (
+          <>
         <div className="form-row">
           <Field
             label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
@@ -793,6 +939,35 @@ export function CreateModal({
           )}
         </div>
         {kind === "listing" && (
+          <Field
+            label={tr("Фотографии объявления")}
+            hint={tr("Можно выбрать до 12 фотографий. Если их нет, останется стандартная иллюстрация категории.")}
+          >
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                setListingPhotos((current) => [...current, ...selected].slice(0, 12));
+                event.target.value = "";
+              }}
+            />
+            {listingPhotos.map((photo, index) => (
+              <p className="form-hint" key={`${photo.name}-${photo.lastModified}-${index}`}>
+                {photo.name} · {Math.ceil(photo.size / 1024)} КБ
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setListingPhotos((current) => current.filter((_, i) => i !== index))}
+                >
+                  {tr("Убрать фото")}
+                </button>
+              </p>
+            ))}
+          </Field>
+        )}
+        {kind === "listing" && (
           <details
             className="listing-contact-fields"
             open={!!(draft.telegram || draft.viber)}
@@ -829,6 +1004,52 @@ export function CreateModal({
             </div>
           </details>
         )}
+          </>
+        )}
+        {kind === "listing" && (
+          <div className="form-hint">
+            {tr("Шаг")} {listingStep + 1} {tr("из")} 3
+            <div className="create-tabs" aria-label={tr("Этапы публикации")}>
+              {[
+                tr("Описание"),
+                tr("Категория и город"),
+                tr("Цена и фото"),
+              ].map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={listingStep === index ? "active" : ""}
+                  aria-current={listingStep === index ? "step" : undefined}
+                  disabled={mutation.isPending || index > listingStep}
+                  onClick={() => setListingStep(index)}
+                >
+                  {index + 1}. {label}
+                </button>
+              ))}
+            </div>
+            {listingStep < 2 ? (
+              <button
+                type="button"
+                className="button primary full"
+                onClick={() => {
+                  if (listingForm.current?.reportValidity()) {
+                    setListingStep((step) => Math.min(2, step + 1));
+                  }
+                }}
+              >
+                {tr("Продолжить")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => setListingStep(0)}
+              >
+                {tr("Вернуться к описанию")}
+              </button>
+            )}
+          </div>
+        )}
         <div className="form-note">
           <ShieldCheck size={19} />
           <p>
@@ -838,17 +1059,19 @@ export function CreateModal({
           </p>
         </div>
         <FormError message={mutation.error?.message} />
-        <button
-          className="button primary full publication-submit"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending
-            ? tr("Публикуем…")
-            : kind === "listing"
-              ? tr("Опубликовать предложение")
-              : tr("Создать заявку")}
-          <Plus size={18} />
-        </button>
+        {(kind !== "listing" || listingStep === 2) && (
+          <button
+            className="button primary full publication-submit"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending
+              ? tr("Публикуем…")
+              : kind === "listing"
+                ? tr("Опубликовать предложение")
+                : tr("Создать заявку")}
+            <Plus size={18} />
+          </button>
+        )}
       </form>
     </Modal>
   );
