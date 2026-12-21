@@ -6,7 +6,8 @@ const translated = `
 Всё побережье|The entire coast|Cijela obala
 Услуга доступна по всей Черногории.|Service is available throughout Montenegro.|Usluga je dostupna širom Crne Gore.
 В зону автоматически включены города и населённые пункты побережья.|Coastal cities and towns are included automatically.|Primorski gradovi i naselja su automatski uključeni.
-Можно выбрать несколько городов.|You can select multiple cities.|Možete izabrati više gradova.Перейти к содержимому|Skip to content|Pređi na sadržaj
+Можно выбрать несколько городов.|You can select multiple cities.|Možete izabrati više gradova.
+Перейти к содержимому|Skip to content|Pređi na sadržaj
 Основная навигация|Main navigation|Glavna navigacija
 Заявки|Requests|Zahtjevi
 Избранное|Favorites|Omiljeno
