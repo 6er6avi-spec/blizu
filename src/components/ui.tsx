@@ -32,7 +32,7 @@ import { date, euro, useI18n } from "../lib";
 const ParticleScene = lazy(() => import("./Particles"));
 import { BrandIllustration, type IllustrationKind } from "./BrandIllustration";
 import { listingAuthor, listingCity } from "../listing-format";
-import { categoryName, cityName } from "../market-copy";
+import { categoryName, cityName, serviceAreaName } from "../market-copy";
 import { useListingFavorite } from "../listing-favorite";
 import { ListingPhoto, listingPhotos } from "./ListingPhoto";
 
@@ -352,7 +352,7 @@ export function ListingCard({
         >
           <span>
             <MapPin size={13} />
-            {cityName(listingCity(listing, t.searchCityUnknown), language)}
+            {serviceAreaName(listing.serviceCities, listingCity(listing, t.searchCityUnknown), language)}
           </span>
           {listing.source && (
             <time
