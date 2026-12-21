@@ -526,7 +526,7 @@ export function CreateModal({
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: async (f: FormData) => {
-      const values = {
+      const values: Record<string, string> = {
         ...(kind === "listing"
           ? {
               title: preset?.title ?? "",
