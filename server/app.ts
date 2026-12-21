@@ -1231,6 +1231,7 @@ export function createApp(options: AppOptions = {}) {
       .map((item) => ({
         ...item,
         tags: JSON.parse(String(item.tags)),
+        serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
         providerVerified: Boolean(item.providerVerified),
         negotiablePrice: Boolean(item.negotiablePrice),
       }));
