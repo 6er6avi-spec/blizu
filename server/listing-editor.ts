@@ -10,6 +10,7 @@ import {
 import type { Listing } from "../shared/types.js";
 import type { Store } from "./db.js";
 import { HttpError } from "./errors.js";
+import { COASTAL_CITIES } from "../shared/service-area.js";
 import { audit, isBlocked } from "./moderation.js";
 
 const uploadedImage = /^edit-[a-f0-9]{32}\.webp$/;
@@ -29,6 +30,7 @@ type EditRow = Pick<
   "id" | "providerId" | "title" | "description" | "category" | "city" | "price" | "unit" | "image"
 > & {
   revision: number;
+  serviceCities: string;
   photos: string;
   imported: number;
   priceKnown: number;
@@ -43,7 +45,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
       `SELECT l.id,l.providerId,l.title,l.description,l.category,l.city,l.price,l.negotiablePrice,l.unit,l.image,
         COALESCE(e.revision,0) revision,COALESCE(e.photos,s.photos,'[]') photos,
         s.listingId IS NOT NULL imported,COALESCE(s.priceKnown,1) priceKnown,
-        COALESCE(c.telegram,'') telegram,COALESCE(c.viber,'') viber
+        COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities,COALESCE(c.telegram,'') telegram,COALESCE(c.viber,'') viber
        FROM listings l LEFT JOIN listing_edits e ON e.listingId=l.id
        LEFT JOIN listing_sources s ON s.listingId=l.id
        LEFT JOIN listing_contacts c ON c.listingId=l.id WHERE l.id=?`,
@@ -62,10 +64,12 @@ export function createListingEditor(store: Store, uploadDir: string) {
   }
 
   function read(id: string, actorId: string): ListingEditorData {
-    const { providerId, image, photos, imported, priceKnown, price, negotiablePrice, ...fields } =
+    const { providerId, image, photos, imported, priceKnown, price, negotiablePrice, serviceCities, ...fields } =
       editable(id, actorId);
     return {
       ...fields,
+      serviceAreaType: JSON.parse(serviceCities).length === 13 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
+      serviceCities: JSON.parse(serviceCities) as string[],
       price: priceKnown && !negotiablePrice ? price : null,
       negotiablePrice: Boolean(negotiablePrice),
       photos: JSON.parse(photos) as string[],
@@ -152,6 +156,9 @@ export function createListingEditor(store: Store, uploadDir: string) {
           "UPDATE listings SET title=?, description=?, category=?, city=?, price=?, negotiablePrice=?, unit=?, image=? WHERE id=?",
           input.title, input.description, input.category, input.city, input.price ?? 0, Number(input.negotiablePrice), input.unit, image, id,
         );
+        store.run("DELETE FROM listing_service_cities WHERE listingId=?", id);
+        for (const serviceCity of input.serviceCities)
+          store.run("INSERT INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         store.run(
           `INSERT INTO listing_edits (listingId,revision,photos) VALUES (?,?,?)
            ON CONFLICT(listingId) DO UPDATE SET revision=excluded.revision,photos=excluded.photos`,
