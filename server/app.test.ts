@@ -1543,3 +1543,48 @@ test("cross-site writes are blocked and all API responses disable caching", asyn
     f.cleanup();
   }
 });
+
+
+test("service areas include listings and requests in every selected city", async () => {
+  const f = fixture();
+  try {
+    const provider = request.agent(f.app);
+    await provider.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const listing = await provider.post("/api/listings").send({
+      title: "Мастер работает по всему побережью",
+      description: "Ремонт бытовой техники с выездом по городам побережья Черногории.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "coast",
+      serviceCities: ["Бар"],
+      price: 35,
+      unit: "услуга",
+    }).expect(201);
+    const editor = (await provider.get(`/api/listings/${listing.body.id}/edit`).expect(200)).body;
+    assert.equal(editor.serviceAreaType, "coast");
+    assert.ok(editor.serviceCities.includes("Будва"));
+    const budvaListings = (await request(f.app).get("/api/listings?city=Будва").expect(200)).body.items;
+    const podgoricaListings = (await request(f.app).get("/api/listings?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaListings.some((item: { id: string }) => item.id === listing.body.id));
+    assert.ok(!podgoricaListings.some((item: { id: string }) => item.id === listing.body.id));
+
+    const customer = request.agent(f.app);
+    await customer.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const serviceRequest = await customer.post("/api/requests").send({
+      title: "Нужен мастер в двух городах",
+      description: "Ищу мастера, который может приехать в Бар или Будву на этой неделе.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "selected",
+      serviceCities: ["Бар", "Будва"],
+      budget: 60,
+      kind: "service",
+    }).expect(201);
+    const budvaRequests = (await request(f.app).get("/api/requests?city=Будва").expect(200)).body.items;
+    const podgoricaRequests = (await request(f.app).get("/api/requests?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
+    assert.ok(!podgoricaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
+  } finally {
+    f.cleanup();
+  }
+});
