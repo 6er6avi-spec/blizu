@@ -10,7 +10,7 @@ import {
 import type { Listing } from "../shared/types.js";
 import type { Store } from "./db.js";
 import { HttpError } from "./errors.js";
-import { COASTAL_CITIES } from "../shared/service-area.js";
+import { COASTAL_CITIES, expandServiceArea } from "../shared/service-area.js";
 import { audit, isBlocked } from "./moderation.js";
 
 const uploadedImage = /^edit-[a-f0-9]{32}\.webp$/;
@@ -136,7 +136,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
     if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
       throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
 
-    const serviceCities = input.serviceAreaType === "country" ? input.serviceCities : input.serviceAreaType === "coast" ? input.serviceCities : input.serviceCities;
+    const serviceCities = expandServiceArea(input.serviceAreaType, input.serviceCities);
     const created: string[] = [];
     try {
       if (files.length) await mkdir(resolve(uploadDir, "listings"), { recursive: true });
