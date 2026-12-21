@@ -29,6 +29,25 @@ body * {
   background: #6a9292;
 }
 
+ .negotiable-price-toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: end;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 4px 8px;
+  color: var(--ink, #282826);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.negotiable-price-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent, #28646d);
+}
+
 select {
   color-scheme: light;
   cursor: pointer;
