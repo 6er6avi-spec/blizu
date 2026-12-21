@@ -122,7 +122,7 @@ test("providers can upload a photo when creating a listing", async () => {
         unit: "услуга",
         image: "repair",
       }))
-      .attach("photos", photo, "listing.png")
+      .attach("photo", photo, "listing.png")
       .expect(201);
     const editor = await agent
       .get(`/api/listings/${created.body.id}/edit`)
