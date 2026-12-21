@@ -1220,6 +1220,7 @@ export function createApp(options: AppOptions = {}) {
         ...item,
         tags: JSON.parse(String(item.tags)),
         providerVerified: Boolean(item.providerVerified),
+        negotiablePrice: Boolean(item.negotiablePrice),
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
@@ -1367,6 +1368,7 @@ export function createApp(options: AppOptions = {}) {
             ...l,
             tags: JSON.parse(String(l.tags)),
             providerVerified: Boolean(l.providerVerified),
+            negotiablePrice: Boolean(l.negotiablePrice),
           })),
       ),
     }),
