@@ -1041,11 +1041,11 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.category);
     }
     if (input.cities?.length) {
-      where.push(`l.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(l.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("l.city=?");
-      params.push(input.city);
+      where.push("(l.city=? OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     const search = input.q?.trim();
     if (search) {
@@ -1107,6 +1107,7 @@ export function createApp(options: AppOptions = {}) {
       )
       .map((l) => ({
         ...l,
+        serviceCities: JSON.parse(String((l as any).serviceCities ?? "[]")),
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
         negotiablePrice: Boolean(l.negotiablePrice),
@@ -1322,13 +1323,15 @@ export function createApp(options: AppOptions = {}) {
           input.title,
           input.description,
           input.category,
-          input.city,
+          expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
           input.price ?? 0,
           Number(input.negotiablePrice),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
         );
+        for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+          store.run("INSERT OR IGNORE INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -1459,6 +1462,8 @@ export function createApp(options: AppOptions = {}) {
         description: text(15, 5000),
         category,
         city,
+        serviceAreaType,
+        serviceCities,
         budget: z.number().finite().min(0).max(1000000),
         kind: z.enum(["service", "delivery"]),
         productUrl: z.union([link, z.literal("")]).default(""),
@@ -1487,7 +1492,7 @@ export function createApp(options: AppOptions = {}) {
         input.title,
         input.description,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
+        expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
         input.budget,
         input.kind,
         input.productUrl,
@@ -1495,6 +1500,8 @@ export function createApp(options: AppOptions = {}) {
         "open",
         now(),
       );
+      for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+        store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
       const providers = store.all<{ id: string }>(
         `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
         input.kind === "delivery" ? "delivery" : input.category,
