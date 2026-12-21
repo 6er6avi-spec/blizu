@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -512,6 +512,8 @@ export function CreateModal({
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
   const [listingPhoto, setListingPhoto] = useState<File | null>(null);
+  const [listingStep, setListingStep] = useState(0);
+  const listingForm = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -631,6 +633,7 @@ export function CreateModal({
         </button>
       </div>
       <form
+        ref={listingForm}
         key={kind}
         className="form-stack"
         onSubmit={submit}
@@ -651,6 +654,8 @@ export function CreateModal({
             {tr("Черновик сохранён в этой вкладке")}
           </p>
         )}
+        {(kind !== "listing" || listingStep === 0) && (
+          <>
         <Field
           label={
             kind === "listing"
@@ -728,6 +733,10 @@ export function CreateModal({
             }
           />
         </Field>
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 1) && (
+          <>
         <div className="form-row">
           {kind !== "delivery" && (
             <Field label={tr("Категория")}>
@@ -757,6 +766,10 @@ export function CreateModal({
             </select>
           </Field>
         </div>
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 2) && (
+          <>
         <div className="form-row">
           <Field
             label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
@@ -859,6 +872,52 @@ export function CreateModal({
             </div>
           </details>
         )}
+          </>
+        )}
+        {kind === "listing" && (
+          <div className="form-hint">
+            {tr("Шаг")} {listingStep + 1} {tr("из")} 3
+            <div className="create-tabs" aria-label={tr("Этапы публикации")}>
+              {[
+                tr("Описание"),
+                tr("Категория и город"),
+                tr("Цена и фото"),
+              ].map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={listingStep === index ? "active" : ""}
+                  aria-current={listingStep === index ? "step" : undefined}
+                  disabled={mutation.isPending}
+                  onClick={() => setListingStep(index)}
+                >
+                  {index + 1}. {label}
+                </button>
+              ))}
+            </div>
+            {listingStep < 2 ? (
+              <button
+                type="button"
+                className="button primary full"
+                onClick={() => {
+                  if (listingForm.current?.reportValidity()) {
+                    setListingStep((step) => Math.min(2, step + 1));
+                  }
+                }}
+              >
+                {tr("Продолжить")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => setListingStep(0)}
+              >
+                {tr("Вернуться к описанию")}
+              </button>
+            )}
+          </div>
+        )}
         <div className="form-note">
           <ShieldCheck size={19} />
           <p>
@@ -868,17 +927,19 @@ export function CreateModal({
           </p>
         </div>
         <FormError message={mutation.error?.message} />
-        <button
-          className="button primary full publication-submit"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending
-            ? tr("Публикуем…")
-            : kind === "listing"
-              ? tr("Опубликовать предложение")
-              : tr("Создать заявку")}
-          <Plus size={18} />
-        </button>
+        {(kind !== "listing" || listingStep === 2) && (
+          <button
+            className="button primary full publication-submit"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending
+              ? tr("Публикуем…")
+              : kind === "listing"
+                ? tr("Опубликовать предложение")
+                : tr("Создать заявку")}
+            <Plus size={18} />
+          </button>
+        )}
       </form>
     </Modal>
   );
