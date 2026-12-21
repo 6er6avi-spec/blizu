@@ -103,13 +103,16 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
   };
 }
 
-test("providers can upload a photo when creating a listing", async () => {
+test("providers can upload multiple photos when creating a listing", async () => {
   const f = fixture();
   try {
     const agent = request.agent(f.app);
     await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
     const photo = await sharp({
       create: { width: 2, height: 2, channels: 3, background: "#d94b4b" },
+    }).png().toBuffer();
+    const secondPhoto = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#3974c6" },
     }).png().toBuffer();
     const created = await agent
       .post("/api/listings")
@@ -122,15 +125,18 @@ test("providers can upload a photo when creating a listing", async () => {
         unit: "услуга",
         image: "repair",
       }))
-      .attach("photo", photo, "listing.png")
+      .attach("photos", photo, "listing.png")
+      .attach("photos", secondPhoto, "listing-second.png")
       .expect(201);
     const editor = await agent
       .get(`/api/listings/${created.body.id}/edit`)
       .expect(200);
-    assert.equal(editor.body.photos.length, 1);
-    const file = String(editor.body.photos[0]).split("/").at(-1);
-    assert.match(file, /^edit-[a-f0-9]{32}\.webp$/);
-    await agent.get(`/api/listing-images/${created.body.id}/${file}`).expect(200);
+    assert.equal(editor.body.photos.length, 2);
+    for (const photoUrl of editor.body.photos) {
+      const file = String(photoUrl).split("/").at(-1);
+      assert.match(file, /^edit-[a-f0-9]{32}\.webp$/);
+      await agent.get(`/api/listing-images/${created.body.id}/${file}`).expect(200);
+    }
   } finally {
     f.cleanup();
   }
