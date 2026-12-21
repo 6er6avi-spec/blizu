@@ -1540,7 +1540,7 @@ export function createApp(options: AppOptions = {}) {
           ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
-    res.json({ item, offers });
+    res.json({ item: { ...item, serviceCities: JSON.parse(String((item as any).serviceCities ?? "[]")) }, offers });
   });
   app.post(
     "/api/requests/:id/offers",
