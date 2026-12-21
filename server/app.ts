@@ -1430,11 +1430,11 @@ export function createApp(options: AppOptions = {}) {
     if (!deliveryEnabled) where.push("r.kind='service'");
     const params: string[] = [];
     if (input.cities?.length) {
-      where.push(`r.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(r.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("r.city=?");
-      params.push(input.city);
+      where.push("(r.city=? OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     if (input.category && input.category !== "all") {
       where.push("r.category=?");
@@ -1448,12 +1448,11 @@ export function createApp(options: AppOptions = {}) {
       where.push("instr(casefold(r.title || ' ' || r.description),?)>0");
       params.push(input.q.toLocaleLowerCase("ru"));
     }
-    res.json({
-      items: store.all(
-        `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
-        ...params,
-      ),
-    });
+    const items = store.all<Record<string, unknown>>(
+      `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
+      ...params,
+    ).map((item) => ({ ...item, serviceCities: JSON.parse(String(item.serviceCities ?? "[]")) }));
+    res.json({ items });
   });
   app.post("/api/requests", requireUser, (req: AuthRequest, res) => {
     const input = z
