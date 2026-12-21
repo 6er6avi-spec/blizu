@@ -32,7 +32,7 @@ import { date, euro, useI18n } from "../lib";
 const ParticleScene = lazy(() => import("./Particles"));
 import { BrandIllustration, type IllustrationKind } from "./BrandIllustration";
 import { listingAuthor, listingCity } from "../listing-format";
-import { categoryName, cityName, serviceAreaName } from "../market-copy";
+import { categoryName, serviceAreaName } from "../market-copy";
 import { useListingFavorite } from "../listing-favorite";
 import { ListingPhoto, listingPhotos } from "./ListingPhoto";
 
