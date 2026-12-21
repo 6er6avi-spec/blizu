@@ -32,10 +32,10 @@ body * {
  .negotiable-price-toggle {
   display: inline-flex;
   align-items: center;
-  align-self: end;
+  align-self: start;
   gap: 9px;
-  min-height: 44px;
-  padding: 0 4px 8px;
+  min-height: 32px;
+  padding: 8px 4px 0;
   color: var(--ink, #282826);
   font-size: 14px;
   font-weight: 600;
