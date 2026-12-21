@@ -136,6 +136,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
     if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
       throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
 
+    const serviceCities = input.serviceAreaType === "country" ? input.serviceCities : input.serviceAreaType === "coast" ? input.serviceCities : input.serviceCities;
     const created: string[] = [];
     try {
       if (files.length) await mkdir(resolve(uploadDir, "listings"), { recursive: true });
@@ -154,10 +155,10 @@ export function createListingEditor(store: Store, uploadDir: string) {
         enforceRevision(latest, input.revision);
         store.run(
           "UPDATE listings SET title=?, description=?, category=?, city=?, price=?, negotiablePrice=?, unit=?, image=? WHERE id=?",
-          input.title, input.description, input.category, input.city, input.price ?? 0, Number(input.negotiablePrice), input.unit, image, id,
+          input.title, input.description, input.category, serviceCities[0] ?? input.city, input.price ?? 0, Number(input.negotiablePrice), input.unit, image, id,
         );
         store.run("DELETE FROM listing_service_cities WHERE listingId=?", id);
-        for (const serviceCity of input.serviceCities)
+        for (const serviceCity of serviceCities)
           store.run("INSERT INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         store.run(
           `INSERT INTO listing_edits (listingId,revision,photos) VALUES (?,?,?)
