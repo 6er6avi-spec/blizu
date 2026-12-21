@@ -56,8 +56,8 @@ import { expandServiceArea, type ServiceAreaType } from "../shared/service-area.
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,COALESCE((SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id),json_array(r.city)) serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -1710,7 +1710,7 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
