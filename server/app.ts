@@ -1504,12 +1504,18 @@ export function createApp(options: AppOptions = {}) {
       );
       for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
         store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
+      const requestedCities = expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]);
       const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
+        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id
+         WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%'
+         AND l.category=?
+         AND (l.city IN (${requestedCities.map(() => "?").join(",")})
+           OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${requestedCities.map(() => "?").join(",")}))
+           OR ?=?)
+         AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
-        input.city,
-        "Вся Черногория",
+        ...requestedCities,
+        ...requestedCities,
         input.kind,
         "delivery",
         req.user!.id,
