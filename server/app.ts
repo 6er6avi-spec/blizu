@@ -1697,6 +1697,7 @@ export function createApp(options: AppOptions = {}) {
           tags: JSON.parse(l.tags),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
+          negotiablePrice: !!l.negotiablePrice,
         }))),
       incidents:
         u.role === "arbiter"
