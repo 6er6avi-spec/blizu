@@ -1260,7 +1260,16 @@ export function createApp(options: AppOptions = {}) {
   app.post(
     "/api/listings",
     requireUser,
-    (req: AuthRequest, res) => {
+    receiveListingPhotos,
+    async (req: AuthRequest, res) => {
+      let body: unknown = req.body;
+      if (req.is("multipart/form-data")) {
+        try {
+          body = JSON.parse(req.body.data);
+        } catch {
+          throw new HttpError(400, "Некорректные данные объявления.");
+        }
+      }
       const input = listingFields
         .extend({
           price: money,
@@ -1277,8 +1286,9 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
-        .parse(req.body);
+        .parse(body);
       const id = randomUUID();
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
       store.transaction(() => {
         store.run(
           "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -1302,6 +1312,23 @@ export function createApp(options: AppOptions = {}) {
           );
         }
       });
+      try {
+        if (files.length) {
+          await listingEditor.update(
+            id,
+            req.user!.id,
+            {
+              ...input,
+              revision: 0,
+              photos: files.map((_, upload) => ({ upload })),
+            },
+            files,
+          );
+        }
+      } catch (error) {
+        store.run("DELETE FROM listings WHERE id=?", id);
+        throw error;
+      }
       res.status(201).json({ id });
     },
   );
