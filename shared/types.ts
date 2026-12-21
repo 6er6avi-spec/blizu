@@ -100,6 +100,7 @@ export type Listing = {
   category: string;
   city: string;
   price: number;
+  negotiablePrice: boolean;
   unit: string;
   image: string;
   tags: string[];

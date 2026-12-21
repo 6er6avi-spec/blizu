@@ -114,6 +114,7 @@ const listingUpdate = listingFields.extend({
   title: text(1, 120),
   description: text(1, 5000),
   price: z.number().min(0).max(1000000).nullable(),
+  negotiablePrice: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   photos: z.array(z.union([
     z.strictObject({ keep: z.string().min(1).max(300) }),
@@ -1046,6 +1047,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(search);
     }
     if (input.minPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -1053,6 +1055,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.minPrice);
     }
     if (input.maxPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -1073,9 +1076,9 @@ export function createApp(options: AppOptions = {}) {
     const relevance = titleSearch ? "catalog_match(l.title,?) DESC," : "";
     const ordering =
       input.sort === "price"
-        ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
+        ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
         : input.sort === "price_desc"
-          ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
+          ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
           : input.sort === "newest"
             ? "l.createdAt DESC,COALESCE((SELECT ls.messageId FROM listing_sources ls WHERE ls.listingId=l.id),0) DESC,l.id ASC"
             : input.sort === "rating"
@@ -1098,6 +1101,7 @@ export function createApp(options: AppOptions = {}) {
         ...l,
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
+        negotiablePrice: Boolean(l.negotiablePrice),
       }));
     return { items: attachListingSources(store, items), total };
   }
@@ -1148,6 +1152,7 @@ export function createApp(options: AppOptions = {}) {
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           providerVerified: Boolean(item.providerVerified),
+          negotiablePrice: Boolean(item.negotiablePrice),
           ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
@@ -1217,6 +1222,7 @@ export function createApp(options: AppOptions = {}) {
         ...item,
         tags: JSON.parse(String(item.tags)),
         providerVerified: Boolean(item.providerVerified),
+        negotiablePrice: Boolean(item.negotiablePrice),
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
@@ -1277,7 +1283,8 @@ export function createApp(options: AppOptions = {}) {
       }
       const input = listingFields
         .extend({
-          price: money,
+          price: money.nullable(),
+          negotiablePrice: z.boolean().default(false),
           image: z
             .enum([
               "repair",
@@ -1291,6 +1298,9 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
+        .refine((value) => value.negotiablePrice || value.price !== null, {
+          message: "Укажите цену объявления или выберите договорную цену.",
+        })
         .parse(body);
       const id = randomUUID();
       const files = (req.files as Express.Multer.File[] | undefined) ?? [];
@@ -1298,14 +1308,15 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(413, "Общий размер фотографий превышает 5 МБ.");
       store.transaction(() => {
         store.run(
-          "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO listings (id,providerId,title,description,category,city,price,negotiablePrice,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
           id,
           req.user!.id,
           input.title,
           input.description,
           input.category,
           input.city,
-          input.price,
+          input.price ?? 0,
+          Number(input.negotiablePrice),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
@@ -1359,6 +1370,7 @@ export function createApp(options: AppOptions = {}) {
             ...l,
             tags: JSON.parse(String(l.tags)),
             providerVerified: Boolean(l.providerVerified),
+            negotiablePrice: Boolean(l.negotiablePrice),
           })),
       ),
     }),
@@ -1689,6 +1701,7 @@ export function createApp(options: AppOptions = {}) {
           tags: JSON.parse(l.tags),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
+          negotiablePrice: !!l.negotiablePrice,
         }))),
       incidents:
         u.role === "arbiter"

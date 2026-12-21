@@ -127,6 +127,7 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Все заявки|All requests|Svi zahtjevi
 Открыта|Open|Otvoren
 По договорённости|Negotiable|Po dogovoru
+Договорная цена|Negotiable price|Cijena po dogovoru
 отклик|reply|ponuda
 отклика|replies|ponude
 откликов|replies|ponuda
