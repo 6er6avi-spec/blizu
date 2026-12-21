@@ -1167,6 +1167,10 @@ export function createApp(options: AppOptions = {}) {
     storage: multer.memoryStorage(),
     limits: { fileSize: maxListingPhotoBytes, files: maxListingPhotos, fields: 1, fieldSize: 64 * 1024 },
   }).array("photos", maxListingPhotos);
+  const receiveNewListingPhoto = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxListingPhotoBytes, files: 1, fields: 1, fieldSize: 64 * 1024 },
+  }).single("photo");
   app.patch(
     "/api/listings/:id",
     requireUser,
@@ -1260,7 +1264,12 @@ export function createApp(options: AppOptions = {}) {
   app.post(
     "/api/listings",
     requireUser,
-    receiveListingPhotos,
+    (req: AuthRequest, _res, next) => {
+      if (Number(req.get("content-length")) > maxListingPhotoBytes + 128 * 1024)
+        throw new HttpError(413, "Размер фотографии превышает 5 МБ.");
+      next();
+    },
+    receiveNewListingPhoto,
     async (req: AuthRequest, res) => {
       let body: unknown = req.body;
       if (req.is("multipart/form-data")) {
@@ -1288,7 +1297,7 @@ export function createApp(options: AppOptions = {}) {
         })
         .parse(body);
       const id = randomUUID();
-      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      const files = req.file ? [req.file] : [];
       store.transaction(() => {
         store.run(
           "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
