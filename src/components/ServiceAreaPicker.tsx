@@ -37,7 +37,7 @@ export function ServiceAreaPicker({
             <label key={city}>
               <input type="checkbox" checked={cities.includes(city)}
                 onChange={(event) => setCities((current) => event.currentTarget.checked
-                  ? [...current, city] : current.filter((item) => item !== city))} />
+                  ? [...current, city] : current.length > 1 ? current.filter((item) => item !== city) : current)} />
               <span>{cityName(city, language)}</span>
             </label>
           ))}
