@@ -1161,7 +1161,7 @@ export function createApp(options: AppOptions = {}) {
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
-        providerVerified: Boolean(item.providerVerified),
+          providerVerified: Boolean(item.providerVerified),
           negotiablePrice: Boolean(item.negotiablePrice),
           ...(member?.id === item.providerId || member?.isOperator
             ? {
@@ -1710,12 +1710,13 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
           ...l,
           tags: JSON.parse(l.tags),
+          serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
           negotiablePrice: !!l.negotiablePrice,
