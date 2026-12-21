@@ -2725,3 +2725,47 @@ main,
     font-size: 18px;
   }
 }
+
+
+.service-area-picker {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.service-area-picker > label {
+  color: var(--text, inherit);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.service-area-presets,
+.service-area-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.service-area-presets button {
+  border: 1px solid var(--line, #d7dce2);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: inherit;
+  padding: 8px 12px;
+  font: inherit;
+}
+.service-area-presets button.active {
+  border-color: var(--accent, #477b9b);
+  background: var(--accent-soft, #eaf3f8);
+}
+.service-area-cities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 12px;
+}
+.service-area-cities label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.service-area-cities input {
+  accent-color: var(--accent, #477b9b);
+}
