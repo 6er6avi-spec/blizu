@@ -414,7 +414,9 @@ test("providers can publish and edit listings with a negotiable price", async ()
     const editor = (await provider.get(`${path}/edit`).expect(200)).body;
     assert.equal(editor.negotiablePrice, true);
     assert.equal(editor.price, null);
-    const { id: _id, imported: _imported, ...fields } = editor;
+    const { id: listingId, imported, ...fields } = editor;
+    assert.equal(listingId, created.body.id);
+    assert.equal(imported, false);
     await provider.patch(path).send({
       ...fields,
       revision: fields.revision,
