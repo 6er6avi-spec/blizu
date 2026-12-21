@@ -554,7 +554,7 @@ export function CreateModal({
           price: Number(values.price),
           image: categoryImage[selectedCategory] ?? "home",
         }));
-        if (listingPhoto) payload.append("photos", listingPhoto);
+        if (listingPhoto) payload.append("photo", listingPhoto);
         return api<{ id: string }>("/listings", {
           method: "POST",
           body: payload,
