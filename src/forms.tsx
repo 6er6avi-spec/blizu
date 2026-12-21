@@ -28,6 +28,15 @@ export type CreatePreset = Partial<Listing> & {
   origin?: string;
   request?: Pick<RequestDraft, "description" | "budget">;
 };
+function savedServiceCities(value: string | undefined, fallback: string) {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    return Array.isArray(parsed) && parsed.length ? parsed.filter((city): city is string => typeof city === "string") : [fallback];
+  } catch {
+    return [fallback];
+  }
+}
+
 const categoryImage: Record<string, string> = {
   repair: "repair",
   food: "food",
@@ -885,7 +894,10 @@ export function CreateModal({
               </select>
             </Field>
           )}
-          <ServiceAreaPicker defaultCities={[draft.city ?? preset?.city ?? user?.city ?? "Будва"]} />
+          <ServiceAreaPicker
+            defaultCities={savedServiceCities(draft.serviceCities, draft.city ?? preset?.city ?? user?.city ?? "Будва")}
+            defaultType={(draft.serviceAreaType as "selected" | "coast" | "country") ?? "selected"}
+          />
         </div>
           </>
         )}
