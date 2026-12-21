@@ -44,6 +44,7 @@ import {
   catalogCities,
   categoryName,
   cityName,
+  serviceAreaName,
   orderHelpPath,
 } from "./market-copy";
 
@@ -1125,7 +1126,7 @@ export function DiscoverPage({
                 <Link key={item.id} to={`/requests/${item.id}`}>
                   <span>
                     <MapPin size={13} />
-                    {item.city}
+                    {serviceAreaName(item.serviceCities, item.city, language)}
                     <i>{tr("Открыта")}</i>
                   </span>
                   <h3>{item.title}</h3>
