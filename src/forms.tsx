@@ -519,7 +519,22 @@ export function CreateModal({
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: async (f: FormData) => {
-      const values = { ...draft, ...Object.fromEntries(f) };
+      const values = {
+        ...(kind === "listing"
+          ? {
+              title: preset?.title ?? "",
+              description: preset?.description ?? "",
+              category: preset?.category ?? selectedCategory,
+              city: preset?.city ?? user?.city ?? "Будва",
+              price: String(preset?.price ?? ""),
+              unit: preset?.unit ?? "услуга",
+              telegram: "",
+              viber: "",
+            }
+          : {}),
+        ...draft,
+        ...Object.fromEntries(f),
+      };
       const body = {
         ...values,
         kind: kind === "delivery" ? "delivery" : "service",
@@ -888,7 +903,7 @@ export function CreateModal({
                   type="button"
                   className={listingStep === index ? "active" : ""}
                   aria-current={listingStep === index ? "step" : undefined}
-                  disabled={mutation.isPending}
+                  disabled={mutation.isPending || index > listingStep}
                   onClick={() => setListingStep(index)}
                 >
                   {index + 1}. {label}
