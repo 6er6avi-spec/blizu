@@ -20,6 +20,7 @@ export function ServiceAreaPicker({
   return (
     <div className="service-area-picker">
       <input type="hidden" name="serviceAreaType" value={type} />
+      <input type="hidden" name="city" value={selected[0] ?? ""} />
       <input type="hidden" name="serviceCities" value={JSON.stringify(selected)} />
       <label>{tr("Зона обслуживания")}</label>
       <div className="service-area-presets">
