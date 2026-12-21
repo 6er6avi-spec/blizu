@@ -658,7 +658,7 @@ function ListingDetail({
   const author = listingAuthor(listing);
   const category = categoryName(listing.category, language);
   const contact = listing.publicContact;
-  const price = source ? tr(source.priceLabel) : euro(listing.price);
+  const price = listing.negotiablePrice ? tr("По договорённости") : source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
   const owner = user?.id === listing.providerId;
@@ -678,11 +678,11 @@ function ListingDetail({
     disabled: favorite.busy,
     onClick: favorite.toggle,
   };
-  const priceClass = `listing-detail-price${source && !source.priceKnown ? " is-text" : ""}`;
+  const priceClass = `listing-detail-price${(listing.negotiablePrice || source && !source.priceKnown) ? " is-text" : ""}`;
   const priceContent = (
     <>
       {price}
-      {!source && <small> / {tr(listing.unit)}</small>}
+      {!source && !listing.negotiablePrice && <small> / {tr(listing.unit)}</small>}
     </>
   );
   async function shareListing() {
