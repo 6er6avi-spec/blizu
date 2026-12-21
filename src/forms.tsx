@@ -922,9 +922,8 @@ export function CreateModal({
               required={kind === "listing" && draft.negotiablePrice !== "on"}
               placeholder={tr("По договорённости")}
             />
-          </Field>
-          {kind === "listing" && (
-            <label className="negotiable-price-toggle">
+            {kind === "listing" && (
+              <label className="negotiable-price-toggle">
               <input
                 type="checkbox"
                 name="negotiablePrice"
@@ -937,9 +936,10 @@ export function CreateModal({
                   }
                 }}
               />
-              <span>{tr("Договорная цена")}</span>
-            </label>
-          )}
+                <span>{tr("Договорная цена")}</span>
+              </label>
+            )}
+          </Field>
           {kind === "listing" && (
             <Field label={tr("За что")}>
               <select
