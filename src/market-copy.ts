@@ -17,6 +17,15 @@ export function cityName(city: string, language: Language) {
   return latinCities[city as keyof typeof latinCities] ?? city;
 }
 
+export function serviceAreaName(cities: string[] | undefined, fallback: string, language: Language) {
+  const values = cities?.length ? cities : [fallback];
+  if (values.length === localCities.length) return language === "ru" ? "Вся Черногория" : language === "en" ? "All Montenegro" : "Cijela Crna Gora";
+  const coastal = ["Бар", "Будва", "Котор", "Тиват", "Херцег-Нови", "Бечичи", "Петровац", "Сутоморе", "Ульцинь"];
+  if (values.length === coastal.length && coastal.every((city) => values.includes(city)))
+    return language === "ru" ? "Всё побережье" : language === "en" ? "The entire coast" : "Cijela obala";
+  return values.map((city) => cityName(city, language)).join(", ");
+}
+
 export function categoryName(id: string, language: Language) {
   const category = CATEGORIES.find((item) => item.id === id);
   return category?.[
