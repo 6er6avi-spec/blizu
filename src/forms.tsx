@@ -548,12 +548,19 @@ export function CreateModal({
         category: kind === "delivery" ? "delivery" : selectedCategory,
       };
       if (kind === "listing") {
-        const payload = new FormData();
-        payload.append("data", JSON.stringify({
+        const listing = {
           ...body,
           price: Number(values.price),
           image: categoryImage[selectedCategory] ?? "home",
-        }));
+        };
+        if (!listingPhotos.length) {
+          return api<{ id: string }>("/listings", {
+            method: "POST",
+            body: json(listing),
+          });
+        }
+        const payload = new FormData();
+        payload.append("data", JSON.stringify(listing));
         for (const photo of listingPhotos) payload.append("photos", photo);
         return api<{ id: string }>("/listings", {
           method: "POST",
