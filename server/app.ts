@@ -52,7 +52,7 @@ import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
-import { expandServiceArea, type ServiceAreaType } from "../shared/service-area.js";
+import { expandServiceArea } from "../shared/service-area.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
@@ -69,7 +69,7 @@ const serviceAreaType = z.enum(["selected", "coast", "country"]).default("select
 const serviceCities = z.preprocess((value) => {
   if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
   return value;
-}, z.array(city).max(CITIES.length).optional());
+}, z.array(city).max(CITIES.length).default([]));
 const cityList = z
   .string()
   .max(240)
