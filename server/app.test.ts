@@ -12,7 +12,7 @@ import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
 import { chatStreamType, readJsonLines } from "../shared/assistant-stream.js";
-import sharp from "sharp";
+
 
 test("catalog filters are applied before pagination and include a stable total", async () => {
   const f = fixture();
