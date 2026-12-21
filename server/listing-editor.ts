@@ -45,7 +45,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
       `SELECT l.id,l.providerId,l.title,l.description,l.category,l.city,l.price,l.negotiablePrice,l.unit,l.image,
         COALESCE(e.revision,0) revision,COALESCE(e.photos,s.photos,'[]') photos,
         s.listingId IS NOT NULL imported,COALESCE(s.priceKnown,1) priceKnown,
-        COALESCE((SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id),json_array(l.city)) serviceCities,COALESCE(c.telegram,'') telegram,COALESCE(c.viber,'') viber
+        CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,COALESCE(c.telegram,'') telegram,COALESCE(c.viber,'') viber
        FROM listings l LEFT JOIN listing_edits e ON e.listingId=l.id
        LEFT JOIN listing_sources s ON s.listingId=l.id
        LEFT JOIN listing_contacts c ON c.listingId=l.id WHERE l.id=?`,
