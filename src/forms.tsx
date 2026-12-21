@@ -671,9 +671,10 @@ export function CreateModal({
           const values = Object.fromEntries(
             new FormData(event.currentTarget),
           ) as Record<string, string>;
+          const currentDraft = { ...drafts[kind], ...values };
           if (kind === "listing" && !("negotiablePrice" in values))
-            delete drafts.listing?.negotiablePrice;
-          const next = { ...drafts, [kind]: { ...drafts[kind], ...values } };
+            delete currentDraft.negotiablePrice;
+          const next = { ...drafts, [kind]: currentDraft };
           setDrafts(next);
           try {
             sessionStorage.setItem(draftKey, JSON.stringify(next));
