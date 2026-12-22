@@ -57,6 +57,15 @@ export function registerTelegramBridge(
       createdAt TEXT NOT NULL,
       PRIMARY KEY(chatId,telegramMessageId)
     );
+    CREATE TABLE IF NOT EXISTS telegram_outbound_deliveries (
+      messageId TEXT PRIMARY KEY,
+      chatId TEXT NOT NULL,
+      conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK(status IN ('sending','sent','failed','unknown')),
+      telegramMessageId INTEGER,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
       updateId INTEGER PRIMARY KEY,
       receivedAt TEXT NOT NULL
@@ -279,15 +288,27 @@ export async function sendTelegramConversationMessage(
   store: Store,
   botToken: string,
   recipientUserId: string,
+  internalMessageId: string,
   conversationId: string,
   messageText: string,
 ) {
-  if (!botToken || !conversationId) return;
+  if (!botToken || !conversationId || !internalMessageId) return;
   const link = store.get<{ chatId: string }>(
     "SELECT chatId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
     recipientUserId,
   );
   if (!link) return;
+
+  // Telegram sendMessage has no idempotency-key support. Claim each internal
+  // message before the network call and never send it twice, even after an
+  // ambiguous timeout/crash. This is at-most-once, best-effort delivery.
+  const at = now();
+  const claim = store.run(
+    "INSERT OR IGNORE INTO telegram_outbound_deliveries (messageId,chatId,conversationId,status,createdAt,updatedAt) VALUES (?,?,?,'sending',?,?)",
+    internalMessageId, link.chatId, conversationId, at, at,
+  );
+  if (!claim.changes) return;
+
   try {
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
@@ -298,16 +319,29 @@ export async function sendTelegramConversationMessage(
       }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return;
+    if (!response.ok) {
+      store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
+      return;
+    }
     const payload = await response.json() as { ok?: boolean; result?: { message_id?: number } };
-    const messageId = payload.result?.message_id;
-    if (payload.ok && Number.isSafeInteger(messageId)) {
-      store.run(
-        "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
-        link.chatId, messageId!, conversationId, now(),
-      );
+    const telegramMessageId = payload.result?.message_id;
+    if (payload.ok && Number.isSafeInteger(telegramMessageId)) {
+      store.transaction(() => {
+        store.run(
+          "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
+          link.chatId, telegramMessageId!, conversationId, now(),
+        );
+        store.run(
+          "UPDATE telegram_outbound_deliveries SET status='sent',telegramMessageId=?,updatedAt=? WHERE messageId=? AND status='sending'",
+          telegramMessageId!, now(), internalMessageId,
+        );
+      });
+    } else {
+      store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
     }
   } catch {
-    // Telegram delivery is best-effort; the Blizu message remains saved.
+    // Outcome may be unknown (Telegram could have accepted before timeout).
+    // Keep the claim as 'sending'; a replay must not risk a duplicate send.
+    store.run("UPDATE telegram_outbound_deliveries SET status='unknown',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
   }
 }
