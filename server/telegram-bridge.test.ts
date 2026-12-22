@@ -132,12 +132,6 @@ test("outbound Telegram delivery sends each internal message at most once", asyn
       status: 200, headers: { "content-type": "application/json" },
     });
   };
-  createApp({
-    store, demo: true, dataDir: dir, origin: "https://blizu.test",
-    telegramBotToken: "test-bot-token",
-    telegramBotUsername: "RyadomMonBot",
-    telegramWebhookSecret: "test-webhook-secret",
-  });
   try {
     const agent = request.agent(createApp({
       store, demo: true, dataDir: dir, origin: "https://blizu.test",
