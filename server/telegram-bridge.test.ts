@@ -91,6 +91,19 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:105");
     assert.equal(inbound?.authorId, "demo-customer");
     assert.equal(inbound?.text, "Ответ из Telegram");
+
+    // Telegram may retry the same update_id; it must not create a duplicate message.
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 105, message: {
+        chat: { id: 777001, type: "private" },
+        from: { id: 777001, is_bot: false },
+        text: "Ответ из Telegram", reply_to_message: { message_id: 501 },
+      } }).expect(200);
+    const replayCount = store.get<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM conversation_messages WHERE sourceId=?",
+      "telegram-update:105");
+    assert.equal(replayCount?.count, 1);
     await agent.delete("/api/messaging/telegram/link").send({}).expect(200);
     assert.equal((await agent.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
