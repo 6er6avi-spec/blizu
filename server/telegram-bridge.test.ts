@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { Store } from "./db.js";
+import { sendTelegramConversationMessage } from "./telegram-bridge.js";
 
 test("Telegram bot chat can be linked only with a valid one-time private-chat token and revoked", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-"));
@@ -91,6 +92,19 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:105");
     assert.equal(inbound?.authorId, "demo-customer");
     assert.equal(inbound?.text, "Ответ из Telegram");
+
+    // Telegram may retry the same update_id; it must not create a duplicate message.
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 105, message: {
+        chat: { id: 777001, type: "private" },
+        from: { id: 777001, is_bot: false },
+        text: "Ответ из Telegram", reply_to_message: { message_id: 501 },
+      } }).expect(200);
+    const replayCount = store.get<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM conversation_messages WHERE sourceId=?",
+      "telegram-update:105");
+    assert.equal(replayCount?.count, 1);
     await agent.delete("/api/messaging/telegram/link").send({}).expect(200);
     assert.equal((await agent.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
@@ -99,6 +113,102 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
       .send(update).expect(200);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("outbound Telegram delivery sends each internal message at most once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-outbound-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  let sendCount = 0;
+  globalThis.fetch = async () => {
+    sendCount += 1;
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 700 } }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const agent = request.agent(createApp({
+      store, demo: true, dataDir: dir, origin: "https://blizu.test",
+      telegramBotToken: "test-bot-token",
+      telegramBotUsername: "RyadomMonBot",
+      telegramWebhookSecret: "test-webhook-secret",
+    }).app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777001", "777001", "test_member", at, at,
+    );
+    store.run(
+      "INSERT INTO conversations (id,kind,contextId,customerId,providerId,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)",
+      "outbound-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at,
+    );
+    store.run("INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+      "outbound-thread", "demo-customer", at, "outbound-thread", "demo-provider", at);
+
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-1", "outbound-thread", "Проверка");
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-1", "outbound-thread", "Проверка");
+    assert.equal(sendCount, 1);
+    assert.equal(store.get<{ status: string; telegramMessageId: number }>(
+      "SELECT status,telegramMessageId FROM telegram_outbound_deliveries WHERE messageId=?",
+      "internal-message-1",
+    )?.status, "sent");
+    assert.equal(store.get<{ telegramMessageId: number }>(
+      "SELECT telegramMessageId FROM telegram_outbound_deliveries WHERE messageId=?",
+      "internal-message-1",
+    )?.telegramMessageId, 700);
+    assert.equal(store.get<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM telegram_message_routes WHERE chatId=? AND telegramMessageId=?",
+      "777001", 700,
+    )?.count, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ambiguous Telegram send failure is not automatically retried", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-unknown-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  let sendCount = 0;
+  globalThis.fetch = async () => {
+    sendCount += 1;
+    throw new Error("network timeout");
+  };
+  createApp({
+    store, demo: true, dataDir: dir, origin: "https://blizu.test",
+    telegramBotToken: "test-bot-token",
+    telegramBotUsername: "RyadomMonBot",
+    telegramWebhookSecret: "test-webhook-secret",
+  });
+  try {
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777002", "777002", "test_member", at, at,
+    );
+    store.run(
+      "INSERT INTO conversations (id,kind,contextId,customerId,providerId,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)",
+      "unknown-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at,
+    );
+    store.run("INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+      "unknown-thread", "demo-customer", at, "unknown-thread", "demo-provider", at);
+
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-unknown", "unknown-thread", "Проверка");
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-unknown", "unknown-thread", "Проверка");
+    assert.equal(sendCount, 1);
+    assert.equal(store.get<{ status: string }>(
+      "SELECT status FROM telegram_outbound_deliveries WHERE messageId=?",
+      "internal-message-unknown",
+    )?.status, "unknown");
   } finally {
     globalThis.fetch = originalFetch;
     store.close();
