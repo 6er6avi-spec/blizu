@@ -43,7 +43,7 @@ export function registerConversationRoutes(
     );
     store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,thread.id);
     store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${thread.id}`);
-    void sendTelegramConversationMessage(store, telegramBotToken, recipient, thread.id, text);
+    void sendTelegramConversationMessage(store, telegramBotToken, recipient, id, thread.id, text);
   };
   app.post("/api/listings/:id/conversations",requireUser,(req:AuthRequest,res)=>{
     const {text}=message.parse(req.body),userId=req.user!.id;
@@ -132,7 +132,7 @@ export function registerConversationRoutes(
         messageId,id,userId,text,at,messageId);
       store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
       store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);
-      void sendTelegramConversationMessage(store, telegramBotToken, recipient, id, text);
+      void sendTelegramConversationMessage(store, telegramBotToken, recipient, messageId, id, text);
     });
     res.status(201).json({ok:true});
   });
