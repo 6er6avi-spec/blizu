@@ -99,7 +99,10 @@ export type Listing = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country";
   price: number;
+  negotiablePrice: boolean;
   unit: string;
   image: string;
   tags: string[];
@@ -136,6 +139,8 @@ export type ServiceRequest = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country";
   budget: number;
   kind: "service" | "delivery";
   productUrl: string;

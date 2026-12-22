@@ -56,7 +56,6 @@ function ConversationList({ userId }: { userId: string }) {
   const query = useQuery({
     queryKey: ["conversations", userId],
     queryFn: () => api<{ items: UnifiedConversation[] }>("/conversations"),
-    refetchInterval: 30000,
   });
   return (
     <>
@@ -108,7 +107,6 @@ function ThreadView({ id, user }: { id: string; user: User }) {
         `/conversations/${id}`,
         { signal },
       ),
-    refetchInterval: 15000,
   });
   const send = useMutation({
     mutationFn: (text: string) =>

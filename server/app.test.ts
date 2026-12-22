@@ -13,6 +13,7 @@ import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
 import { chatStreamType, readJsonLines } from "../shared/assistant-stream.js";
 
+
 test("catalog filters are applied before pagination and include a stable total", async () => {
   const f = fixture();
   try {
@@ -101,6 +102,45 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+
+test("providers can upload multiple photos when creating a listing", async () => {
+  const f = fixture();
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const photo = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#d94b4b" },
+    }).png().toBuffer();
+    const secondPhoto = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#3974c6" },
+    }).png().toBuffer();
+    const created = await agent
+      .post("/api/listings")
+      .field("data", JSON.stringify({
+        title: "Photo upload test listing",
+        description: "A sufficiently detailed description for the uploaded photo test.",
+        category: "repair",
+        city: "Будва",
+        price: 25,
+        unit: "услуга",
+        image: "repair",
+      }))
+      .attach("photos", photo, "listing.png")
+      .attach("photos", secondPhoto, "listing-second.png")
+      .expect(201);
+    const editor = await agent
+      .get(`/api/listings/${created.body.id}/edit`)
+      .expect(200);
+    assert.equal(editor.body.photos.length, 2);
+    for (const photoUrl of editor.body.photos) {
+      const file = String(photoUrl).split("/").at(-1);
+      assert.match(file, /^edit-[a-f0-9]{32}\.webp$/);
+      await agent.get(`/api/listing-images/${created.body.id}/${file}`).expect(200);
+    }
+  } finally {
+    f.cleanup();
+  }
+});
 test("charter acceptance is required before member API access and is versioned", async () => {
   const f = fixture(true, true, undefined, true);
   f.store.run(
@@ -347,6 +387,52 @@ async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   await agent.post("/api/auth/demo").send({ role }).expect(200);
   return agent;
 }
+
+test("providers can publish and edit listings with a negotiable price", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const guest = request(f.app);
+    const base = {
+      title: "Помощь по дому",
+      description: "Мелкий ремонт и разные работы по дому в удобное время.",
+      category: "repair",
+      city: "Бар",
+      unit: "услуга",
+    };
+    await provider.post("/api/listings").send(base).expect(400);
+    const created = await provider.post("/api/listings").send({
+      ...base,
+      price: null,
+      negotiablePrice: true,
+    }).expect(201);
+    const path = `/api/listings/${created.body.id}`;
+    const detail = (await guest.get(path).expect(200)).body.item;
+    assert.equal(detail.negotiablePrice, true);
+    assert.equal(detail.price, 0);
+
+    const editor = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(editor.negotiablePrice, true);
+    assert.equal(editor.price, null);
+    const { id: listingId, imported, ...fields } = editor;
+    assert.equal(listingId, created.body.id);
+    assert.equal(imported, false);
+    await provider.patch(path).send({
+      ...fields,
+      revision: fields.revision,
+      price: 32,
+      negotiablePrice: false,
+    }).expect(200);
+    const updated = (await guest.get(path).expect(200)).body.item;
+    assert.equal(updated.negotiablePrice, false);
+    assert.equal(updated.price, 32);
+    const refreshed = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(refreshed.negotiablePrice, false);
+    assert.equal(refreshed.price, 32);
+  } finally {
+    f.cleanup();
+  }
+});
 
 test("Ollama chat works for guests, answers greetings locally and streams model text", async () => {
   const disabled = fixture();
@@ -1453,6 +1539,51 @@ test("cross-site writes are blocked and all API responses disable caching", asyn
       .get("/api/health")
       .expect("Cache-Control", "no-store")
       .expect(200);
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test("service areas include listings and requests in every selected city", async () => {
+  const f = fixture();
+  try {
+    const provider = request.agent(f.app);
+    await provider.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const listing = await provider.post("/api/listings").send({
+      title: "Мастер работает по всему побережью",
+      description: "Ремонт бытовой техники с выездом по городам побережья Черногории.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "coast",
+      serviceCities: ["Бар"],
+      price: 35,
+      unit: "услуга",
+    }).expect(201);
+    const editor = (await provider.get(`/api/listings/${listing.body.id}/edit`).expect(200)).body;
+    assert.equal(editor.serviceAreaType, "coast");
+    assert.ok(editor.serviceCities.includes("Будва"));
+    const budvaListings = (await request(f.app).get("/api/listings?city=Будва").expect(200)).body.items;
+    const podgoricaListings = (await request(f.app).get("/api/listings?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaListings.some((item: { id: string }) => item.id === listing.body.id));
+    assert.ok(!podgoricaListings.some((item: { id: string }) => item.id === listing.body.id));
+
+    const customer = request.agent(f.app);
+    await customer.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const serviceRequest = await customer.post("/api/requests").send({
+      title: "Нужен мастер в двух городах",
+      description: "Ищу мастера, который может приехать в Бар или Будву на этой неделе.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "selected",
+      serviceCities: ["Бар", "Будва"],
+      budget: 60,
+      kind: "service",
+    }).expect(201);
+    const budvaRequests = (await request(f.app).get("/api/requests?city=Будва").expect(200)).body.items;
+    const podgoricaRequests = (await request(f.app).get("/api/requests?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
+    assert.ok(!podgoricaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
   } finally {
     f.cleanup();
   }

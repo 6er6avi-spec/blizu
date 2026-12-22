@@ -73,7 +73,7 @@ import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
 import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
-import { categoryName, cityName } from "./market-copy";
+import { categoryName, cityName, serviceAreaName } from "./market-copy";
 
 function LoginRequired({ onLogin }: { onLogin: () => void }) {
   const tr = useUiText();
@@ -115,7 +115,7 @@ export function RequestCard({
         <div className="request-meta">
           <span>
             <MapPin size={12} />
-            {cityName(item.city, language)}
+            {serviceAreaName(item.serviceCities, item.city, language)}
           </span>
           <span>
             {item.kind === "delivery"
@@ -658,7 +658,7 @@ function ListingDetail({
   const author = listingAuthor(listing);
   const category = categoryName(listing.category, language);
   const contact = listing.publicContact;
-  const price = source ? tr(source.priceLabel) : euro(listing.price);
+  const price = listing.negotiablePrice ? tr("По договорённости") : source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
   const owner = user?.id === listing.providerId;
@@ -678,11 +678,11 @@ function ListingDetail({
     disabled: favorite.busy,
     onClick: favorite.toggle,
   };
-  const priceClass = `listing-detail-price${source && !source.priceKnown ? " is-text" : ""}`;
+  const priceClass = `listing-detail-price${(listing.negotiablePrice || source && !source.priceKnown) ? " is-text" : ""}`;
   const priceContent = (
     <>
       {price}
-      {!source && <small> / {tr(listing.unit)}</small>}
+      {!source && !listing.negotiablePrice && <small> / {tr(listing.unit)}</small>}
     </>
   );
   async function shareListing() {
@@ -779,7 +779,7 @@ function ListingDetail({
         <div className="listing-detail-meta">
           <span>
             <MapPin size={15} />
-            {cityName(listingCity(listing, t.searchCityUnknown), language)}
+            {serviceAreaName(listing.serviceCities, listingCity(listing, t.searchCityUnknown), language)}
           </span>
           {source ? (
             <span className="listing-detail-source">

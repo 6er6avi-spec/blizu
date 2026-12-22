@@ -87,6 +87,7 @@ export default function App() {
   } | null>(null);
   const [userMenu, setUserMenu] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [city, setCityState] = useState("Вся Черногория");
   const activeCatalogCities =
@@ -151,8 +152,53 @@ export default function App() {
     queryKey: ["notifications", user?.id],
     queryFn: () => api<{ items: Notification[] }>("/notifications"),
     enabled: !!user,
-    refetchInterval: 30000,
   });
+  const { data: pushStatus } = useQuery({
+    queryKey: ["push-status", user?.id],
+    queryFn: () => api<{ publicKey: string | null; subscribed?: boolean }>("/push/status"),
+    enabled: !!user,
+  });
+  useEffect(() => {
+    if (!user || typeof WebSocket === "undefined") return;
+    let stopped = false;
+    let retry = 0;
+    let timer: number | undefined;
+    let socket: WebSocket;
+    const refresh = () => {
+      void qc.invalidateQueries({ queryKey: ["notifications", user.id] });
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
+      void qc.invalidateQueries({ queryKey: ["conversation"] });
+    };
+    const connect = () => {
+      const url = new URL("/api/realtime", window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        retry = 0;
+        refresh();
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data));
+          if (message?.type === "refresh") refresh();
+        } catch {
+          // Ignore malformed or unknown realtime events.
+        }
+      };
+      socket.onclose = () => {
+        if (!stopped)
+          timer = window.setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
+      };
+      // The browser emits `close` after a failed connection; let that handler reconnect.
+      // Calling close() from `error` can recursively dispatch errors in test runtimes.
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      socket?.close();
+    };
+  }, [user?.id, qc]);
   const unreadCount = notifications?.items.filter((n) => !n.read).length ?? 0;
   const clearNotifications = useMutation({
     mutationFn: () =>
@@ -162,6 +208,75 @@ export default function App() {
     },
     onError: (error) => toast(error.message, "error"),
   });
+  const enablePush = async () => {
+    let stage = "Проверка поддержки браузера";
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+        throw new Error("Этот браузер не поддерживает push-уведомления.");
+
+      stage = "Получение VAPID-ключа";
+      const status = await api<{ publicKey: string | null }>("/push/status");
+      if (!status.publicKey) throw new Error("Push-уведомления ещё не настроены на сервере.");
+
+      stage = "Проверка разрешения уведомлений";
+      let permission = Notification.permission;
+      if (permission === "default") {
+        permission = await Notification.requestPermission(); // webview-safe: reached only after Notification API support is checked
+      }
+      if (permission !== "granted")
+        throw new Error("Уведомления заблокированы. Разрешите их в настройках сайта Chrome.");
+
+      stage = "Регистрация Service Worker";
+      await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+      const registration = await navigator.serviceWorker.ready;
+
+      stage = "Подготовка VAPID-ключа";
+      const encodedKey = status.publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const paddedKey = encodedKey + "=".repeat((4 - (encodedKey.length % 4)) % 4);
+      const applicationServerKey = Uint8Array.from(
+        atob(paddedKey),
+        (char) => char.charCodeAt(0),
+      );
+      if (applicationServerKey.length !== 65)
+        throw new Error("Сервер передал некорректный публичный VAPID-ключ.");
+
+      stage = "Проверка существующей подписки";
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription?.options.applicationServerKey) {
+        const existingKey = new Uint8Array(subscription.options.applicationServerKey);
+        const sameKey =
+          existingKey.length === applicationServerKey.length &&
+          existingKey.every((value, index) => value === applicationServerKey[index]);
+        if (!sameKey) {
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+      }
+
+      if (!subscription) {
+        stage = "Создание push-подписки";
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as BufferSource,
+        });
+      }
+
+      stage = "Сохранение подписки на сервере";
+      const payload = subscription.toJSON();
+      if (!payload.endpoint || !payload.keys?.p256dh || !payload.keys?.auth)
+        throw new Error("Браузер вернул неполную push-подписку.");
+      await api("/push/subscribe", { method: "POST", body: json(payload) });
+      await qc.invalidateQueries({ queryKey: ["push-status", user?.id] });
+      toast("Push-уведомления включены на этом устройстве.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Неизвестная ошибка.";
+      console.error("[Blizu push]", stage, error);
+      toast(stage + ": " + message, "error");
+    } finally {
+      setPushBusy(false);
+    }
+  };
   const authorize = (action: () => void) => {
     if (user) action();
     else {
@@ -349,6 +464,19 @@ export default function App() {
                         <BrandSpark />
                         {tr("Уведомления")}
                       </strong>
+                      <button
+                        type="button"
+                        className="notification-clear"
+                        disabled={pushBusy || !pushStatus?.publicKey || pushStatus?.subscribed === true}
+                        onClick={() => void enablePush()}
+                      >
+                        <Bell size={15} />
+                        {pushBusy
+                          ? tr("Подключаем…")
+                          : pushStatus?.subscribed
+                            ? tr("Push-уведомления включены")
+                            : tr("Включить push-уведомления")}
+                      </button>
                       {!!notifications?.items.length && (
                         <button
                           type="button"

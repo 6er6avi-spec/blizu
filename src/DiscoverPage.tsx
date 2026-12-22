@@ -44,6 +44,7 @@ import {
   catalogCities,
   categoryName,
   cityName,
+  serviceAreaName,
   orderHelpPath,
 } from "./market-copy";
 
@@ -220,6 +221,9 @@ export function DiscoverPage({
         signal,
       }),
     placeholderData: keepPreviousData,
+    // Keep the public catalog fresh when another user publishes a listing.
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
   });
   const requests = useQuery({
     queryKey: ["discovery-requests", selectedCities],
@@ -1122,7 +1126,7 @@ export function DiscoverPage({
                 <Link key={item.id} to={`/requests/${item.id}`}>
                   <span>
                     <MapPin size={13} />
-                    {item.city}
+                    {serviceAreaName(item.serviceCities, item.city, language)}
                     <i>{tr("Открыта")}</i>
                   </span>
                   <h3>{item.title}</h3>
