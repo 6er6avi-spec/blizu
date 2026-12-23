@@ -322,6 +322,20 @@ test("Telegram login creates a verified account and can link to an authenticated
       )?.userId,
       me.body.user.id,
     );
+    // PM-129: the bot may message the user after a Telegram login, so the chat is connected.
+    assert.equal(
+      f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='123456789' AND revokedAt IS NULL")?.userId,
+      me.body.user.id,
+    );
+    await guest.delete("/api/messaging/telegram/link").expect(200);
+    const again = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", new URL(again.body.authUrl).searchParams.get("state")!)).expect(302);
+    assert.equal(
+      f.store.get("SELECT userId FROM telegram_chat_links WHERE chatId='123456789'"),
+      undefined,
+      "a chat the user switched off is not connected again on the next login",
+    );
 
     const member = request.agent(f.app);
     await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
@@ -334,6 +348,10 @@ test("Telegram login creates a verified account and can link to an authenticated
       f.store.get<{ userId: string }>(
         "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='987654321'",
       )?.userId,
+      "demo-customer",
+    );
+    assert.equal(
+      f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='987654321'")?.userId,
       "demo-customer",
     );
   } finally {

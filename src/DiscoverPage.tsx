@@ -1,5 +1,11 @@
 import { useUiText } from "./lib";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -115,8 +121,10 @@ function scrollResults() {
 export function DiscoverPage({
   create,
   meta,
+  notifications,
 }: {
   create: CreateAction;
+  notifications?: ReactNode;
   meta?: {
     demo: boolean;
     deliveryEnabled: boolean;
@@ -668,6 +676,7 @@ export function DiscoverPage({
               <LanguagePicker />
               <ThemeToggle />
             </div>
+            {notifications}
           </div>
           <form
             className="discovery-search glass-panel"

@@ -785,6 +785,8 @@ Telegram подключён для переписок|Telegram connected for cha
 Отключаем…|Disconnecting…|Prekidanje veze…
 Создаём ссылку…|Creating link…|Kreiranje veze…
 Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.
+Не пропускайте сообщения покупателей|Don't miss messages from buyers|Ne propuštajte poruke kupaca
+Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.
 Наличие, цену и детали уточните у автора в личных сообщениях.|Ask the author about availability, the price and details in private messages.|Dostupnost, cijenu i detalje provjerite kod autora u privatnim porukama.
 По какому объявлению|Which listing is this about|Na koji oglas se odnosi
 Написать|Message|Piši`;

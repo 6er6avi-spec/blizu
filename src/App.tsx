@@ -122,6 +122,7 @@ export default function App() {
     preset?: CreatePreset;
   } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const mobileNotificationsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (authLoading || !pendingCreate.current) return;
     const pending = pendingCreate.current;
@@ -329,7 +330,9 @@ export default function App() {
   }, [location.pathname, location.search]);
   useEffect(() => {
     const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (mobileNotificationsRef.current?.contains(target)) return;
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setUserMenu(false);
         setNotificationsOpen(false);
       }
@@ -337,6 +340,86 @@ export default function App() {
     document.addEventListener("click", close);
     return () => document.removeEventListener("click", close);
   }, []);
+  // Shown in the site header and, on phones, in the home page's own header.
+  const notificationsButton = user && (
+    <button
+      className="icon-button notifications-button"
+      aria-label={
+        unreadCount > 0
+          ? `${tr("Уведомления")} (${unreadCount})`
+          : tr("Уведомления")
+      }
+      aria-expanded={notificationsOpen}
+      onClick={() => {
+        setNotificationsOpen((v) => !v);
+        setUserMenu(false);
+        if (!notificationsOpen) {
+          api("/notifications/read", { method: "POST" })
+            .then(() =>
+              qc.invalidateQueries({
+                queryKey: ["notifications"],
+              }),
+            )
+            .catch((e) => toast(e.message, "error"));
+        }
+      }}
+    >
+      <Bell size={19} />
+      {unreadCount > 0 && (
+        <span className="notification-badge" aria-hidden="true">
+          {unreadCount > 9 ? "9+" : unreadCount}
+        </span>
+      )}
+    </button>
+  );
+  const notificationsPanel = user && notificationsOpen && (
+    <div className="dropdown notifications-dropdown">
+      <strong>
+        <BrandSpark />
+        {tr("Уведомления")}
+      </strong>
+      <button
+        type="button"
+        className="notification-clear"
+        disabled={pushBusy || !pushStatus?.publicKey || pushStatus?.subscribed === true}
+        onClick={() => void enablePush()}
+      >
+        <Bell size={15} />
+        {pushBusy
+          ? tr("Подключаем…")
+          : pushStatus?.subscribed
+            ? tr("Push-уведомления включены")
+            : tr("Включить push-уведомления")}
+      </button>
+      {!!notifications?.items.length && (
+        <button
+          type="button"
+          className="notification-clear"
+          disabled={clearNotifications.isPending}
+          onClick={() => clearNotifications.mutate()}
+        >
+          <Trash2 size={15} /> {tr("Очистить уведомления")}
+        </button>
+      )}
+      {notifications?.items.length ? (
+        notifications.items.map((n) => (
+          <Link key={n.id} to={n.href}>
+            <span className="notification-symbol">
+              <Bell size={15} />
+            </span>
+            <span>{tr(n.text)}</span>
+            <ArrowUpRight size={14} />
+          </Link>
+        ))
+      ) : (
+        <p className="muted">
+          {tr(
+            "Здесь появятся отклики и новости ваших заказов.",
+          )}
+        </p>
+      )}
+    </div>
+  );
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -368,35 +451,7 @@ export default function App() {
               </Link>
               {user ? (
                 <>
-                  <button
-                    className="icon-button notifications-button"
-                    aria-label={
-                      unreadCount > 0
-                        ? `${tr("Уведомления")} (${unreadCount})`
-                        : tr("Уведомления")
-                    }
-                    aria-expanded={notificationsOpen}
-                    onClick={() => {
-                      setNotificationsOpen((v) => !v);
-                      setUserMenu(false);
-                      if (!notificationsOpen) {
-                        api("/notifications/read", { method: "POST" })
-                          .then(() =>
-                            qc.invalidateQueries({
-                              queryKey: ["notifications"],
-                            }),
-                          )
-                          .catch((e) => toast(e.message, "error"));
-                      }
-                    }}
-                  >
-                    <Bell size={19} />
-                    {unreadCount > 0 && (
-                      <span className="notification-badge" aria-hidden="true">
-                        {unreadCount > 9 ? "9+" : unreadCount}
-                      </span>
-                    )}
-                  </button>
+                  {notificationsButton}
                   <button
                     className="avatar-button"
                     aria-label={tr("Меню аккаунта")}
@@ -458,54 +513,7 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {notificationsOpen && (
-                    <div className="dropdown notifications-dropdown">
-                      <strong>
-                        <BrandSpark />
-                        {tr("Уведомления")}
-                      </strong>
-                      <button
-                        type="button"
-                        className="notification-clear"
-                        disabled={pushBusy || !pushStatus?.publicKey || pushStatus?.subscribed === true}
-                        onClick={() => void enablePush()}
-                      >
-                        <Bell size={15} />
-                        {pushBusy
-                          ? tr("Подключаем…")
-                          : pushStatus?.subscribed
-                            ? tr("Push-уведомления включены")
-                            : tr("Включить push-уведомления")}
-                      </button>
-                      {!!notifications?.items.length && (
-                        <button
-                          type="button"
-                          className="notification-clear"
-                          disabled={clearNotifications.isPending}
-                          onClick={() => clearNotifications.mutate()}
-                        >
-                          <Trash2 size={15} /> {tr("Очистить уведомления")}
-                        </button>
-                      )}
-                      {notifications?.items.length ? (
-                        notifications.items.map((n) => (
-                          <Link key={n.id} to={n.href}>
-                            <span className="notification-symbol">
-                              <Bell size={15} />
-                            </span>
-                            <span>{tr(n.text)}</span>
-                            <ArrowUpRight size={14} />
-                          </Link>
-                        ))
-                      ) : (
-                        <p className="muted">
-                          {tr(
-                            "Здесь появятся отклики и новости ваших заказов.",
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  {notificationsPanel}
                 </>
               ) : (
                 <button
@@ -568,7 +576,20 @@ export default function App() {
         <Routes>
           <Route
             path="/"
-            element={<DiscoverPage create={createAction} meta={meta} />}
+            element={
+              <DiscoverPage
+                create={createAction}
+                meta={meta}
+                notifications={
+                  user && (
+                    <div className="mobile-notifications" ref={mobileNotificationsRef}>
+                      {notificationsButton}
+                      {notificationsPanel}
+                    </div>
+                  )
+                }
+              />
+            }
           />
           <Route
             path="/requests"

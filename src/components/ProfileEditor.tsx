@@ -168,16 +168,66 @@ function LinkedAccounts() {
 }
 
 
+function useTelegramChatStatus() {
+  return useQuery({
+    queryKey: ["telegram-chat-link"],
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null }>("/messaging/telegram/status"),
+    retry: false,
+  });
+}
+
+function useTelegramConnect() {
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const connect = async () => {
+    setPending(true);
+    try {
+      const result = await api<{ url: string; expiresInSeconds: number }>("/messaging/telegram/link", {
+        method: "POST",
+        body: json({}),
+      });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast((error as Error).message, "error");
+      setPending(false);
+    }
+  };
+  return { connect, pending };
+}
+
+// Shown in the dashboard to listing authors who would otherwise miss buyer messages.
+export function TelegramNotifyHint() {
+  const tr = useUiText();
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
+  const status = useTelegramChatStatus();
+  const { connect, pending } = useTelegramConnect();
+  if (!providers.data?.telegram || !status.data || status.data.connected) return null;
+  return (
+    <div className="profile-telegram-chat-link telegram-notify-hint">
+      <strong>{tr("Не пропускайте сообщения покупателей")}</strong>
+      <span>{tr("Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.")}</span>
+      <button type="button" className="button primary" disabled={pending} onClick={connect}>
+        <Send size={16} /> {pending ? tr("Создаём ссылку…") : tr("Подключить Telegram")}
+      </button>
+    </div>
+  );
+}
+
 function TelegramChatLink() {
   const tr = useUiText();
   const toast = useToast();
   const client = useQueryClient();
   const [pendingAction, setPendingAction] = useState(false);
-  const status = useQuery({
-    queryKey: ["telegram-chat-link"],
-    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null }>("/messaging/telegram/status"),
-    retry: false,
-  });
+  const status = useTelegramChatStatus();
   const connect = async () => {
     setPendingAction(true);
     try {

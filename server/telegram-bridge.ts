@@ -77,6 +77,10 @@ export function registerTelegramBridge(
       expiresAt TEXT NOT NULL,
       PRIMARY KEY(chatId,choiceNumber)
     );
+    CREATE TABLE IF NOT EXISTS telegram_autolink_optouts (
+      userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS telegram_active_conversations (
       chatId TEXT PRIMARY KEY,
       userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -115,6 +119,7 @@ export function registerTelegramBridge(
       store.run("DELETE FROM telegram_active_conversations WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_chat_links WHERE userId=?", req.user!.id);
       store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
+      store.run("INSERT OR IGNORE INTO telegram_autolink_optouts (userId,createdAt) VALUES (?,?)", req.user!.id, now());
     });
     res.json({ ok: true, connected: false });
   });
@@ -163,6 +168,7 @@ export function registerTelegramBridge(
             typeof (req.body as any)?.message?.from?.username === "string" ? (req.body as any).message.from.username.slice(0,64) : "",
             at, at,
           );
+          store.run("DELETE FROM telegram_autolink_optouts WHERE userId=?", pending.userId);
           linkedUserId = pending.userId;
           botReply = "Telegram подключён к Blizu.\n\nЧтобы выбрать переписку, отправьте /chats.";
           return;
@@ -281,6 +287,34 @@ export function registerTelegramBridge(
       void sendTelegramText(options.botToken, update.chatId, botReply);
     }
     res.sendStatus(200);
+  });
+}
+
+// Telegram Login gives the user's numeric id, which is also the id of their private chat
+// with the bot. The login widget asks the user to allow messages from the bot, so after
+// a Telegram login we connect that chat for notifications, unless the user switched
+// Telegram off in the profile or the chat already belongs to another account.
+export function linkTelegramChatOnLogin(
+  store: Store,
+  userId: string,
+  telegramUserId: string,
+  username: string,
+) {
+  if (!/^\d{1,20}$/.test(telegramUserId)) return false;
+  return store.transaction(() => {
+    if (store.get("SELECT userId FROM telegram_autolink_optouts WHERE userId=?", userId)) return false;
+    if (store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", userId)) return false;
+    const owner = store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId=?", telegramUserId);
+    if (owner && owner.userId !== userId) return false;
+    const at = now();
+    store.run(
+      `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
+       VALUES (?,?,?,?,?,?,NULL)
+       ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
+         username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
+      userId, telegramUserId, telegramUserId, username.slice(0, 64), at, at,
+    );
+    return true;
   });
 }
 

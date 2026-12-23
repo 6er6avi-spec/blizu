@@ -1382,6 +1382,30 @@ test("signed-in users can return to their workspace from favorites", async () =>
   await screen.findByRole("navigation", { name: "Личное пространство" });
 });
 
+test("the mobile home header shows unread messages and opens them", async () => {
+  const signedIn = await agent
+    .post("/api/auth/demo")
+    .send({ role: "provider" })
+    .expect(200);
+  fixture.store.notify(
+    signedIn.body.user.id,
+    "Новое сообщение: Ремонт",
+    "/dashboard/messages/pm-129",
+  );
+  const { container } = mount("/");
+  // The site header is hidden on the phone home page, so it needs its own bell.
+  const header = await waitFor(() => {
+    const element = container.querySelector<HTMLElement>(
+      ".mobile-discovery-brand .mobile-notifications",
+    );
+    assert.ok(element?.querySelector(".notification-badge"));
+    return element;
+  });
+  fireEvent.click(within(header).getByRole("button", { name: /^Уведомления \(\d+\)$/ }));
+  const message = await within(header).findByRole("link", { name: /Новое сообщение/ });
+  assert.equal(message.getAttribute("href"), "/dashboard/messages/pm-129");
+});
+
 test("private orders require sign-in and arbiter workspace exposes disputes", async () => {
   mount("/orders");
   assert.ok(await screen.findByRole("button", { name: "Войти в аккаунт" }));

@@ -39,7 +39,7 @@
   }
 }
 .site-header .account-dropdown,
-.site-header .notifications-dropdown {
+:is(.site-header, .mobile-notifications) .notifications-dropdown {
   background: var(--surface);
   border-color: var(--border);
   backdrop-filter: none;
@@ -139,10 +139,11 @@
   min-width: 44px;
   min-height: 44px;
 }
-.mobile-discovery-brand:has(.locale-picker[open]) {
+.mobile-discovery-brand:has(.locale-picker[open], .notifications-dropdown) {
   z-index: 6;
 }
-.discover-hero .discover-intro:has(.locale-picker[open]) {
+.discover-hero
+  .discover-intro:has(.locale-picker[open], .mobile-notifications .dropdown) {
   overflow: visible;
 }
 .mobile-appearance .city-picker-options {
