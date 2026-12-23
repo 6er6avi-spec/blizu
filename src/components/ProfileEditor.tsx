@@ -159,7 +159,7 @@ function LinkedAccounts() {
         </button>
       ) : null}
       {active.includes("telegram") ? (
-        <span>{tr("Telegram подключён")}</span>
+        <span>{tr("Вход через Telegram включён")}</span>
       ) : providers.data.telegram && providers.data.telegramBotUsername ? (
         <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
       ) : null}
@@ -255,23 +255,23 @@ function TelegramChatLink() {
   };
   return (
     <div className="profile-linked-auth profile-telegram-chat-link">
-      <strong>{tr("Переписки Blizu в Telegram")}</strong>
+      <strong>{tr("Сообщения в Telegram")}</strong>
       {status.isPending ? (
         <span>{tr("Проверяем подключение…")}</span>
       ) : status.error ? (
         <span>{tr("Не удалось проверить подключение Telegram.")}</span>
       ) : status.data?.connected ? (
         <>
-          <span>{tr("Telegram подключён для переписок")}{status.data.username ? ` · @${status.data.username}` : ""}</span>
+          <span>{tr("Подключено: сообщения приходят от бота")}{status.data.username ? ` · @${status.data.username}` : ""}</span>
           <button type="button" className="button secondary" disabled={pendingAction} onClick={disconnect}>
-            <Unlink size={16} /> {pendingAction ? tr("Отключаем…") : tr("Отключить Telegram")}
+            <Unlink size={16} /> {pendingAction ? tr("Отключаем…") : tr("Отключить сообщения")}
           </button>
         </>
       ) : (
         <>
-          <span>{tr("Получайте сообщения Blizu в Telegram и отвечайте прямо из мессенджера.")}</span>
+          <span>{tr("Не подключено: бот не присылает вам сообщения. Откройте бота и нажмите «Начать», чтобы получать сообщения Blizu в Telegram.")}</span>
           <button type="button" className="button secondary" disabled={pendingAction} onClick={connect}>
-            <Send size={16} /> {pendingAction ? tr("Создаём ссылку…") : tr("Подключить Telegram")}
+            <Send size={16} /> {pendingAction ? tr("Создаём ссылку…") : tr("Открыть бота")}
           </button>
         </>
       )}

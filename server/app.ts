@@ -49,7 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
-import { linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
@@ -562,11 +562,12 @@ export function createApp(options: AppOptions = {}) {
         pending.userId,
         now(),
       );
-      linkTelegramChatOnLogin(store, pending.userId, identity.id, identity.username);
+      // The profile opened next shows the connection, so wait for the result here.
+      await linkTelegramChatOnLogin(store, telegramBotToken, pending.userId, identity.id, identity.username);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     if (linked) {
-      linkTelegramChatOnLogin(store, linked.userId, identity.id, identity.username);
+      void linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
       startSession(res, linked.userId);
       return res.redirect(appOrigin);
     }
@@ -596,7 +597,7 @@ export function createApp(options: AppOptions = {}) {
         now(),
       );
     });
-    linkTelegramChatOnLogin(store, id, identity.id, identity.username);
+    void linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
     startSession(res, id);
     res.redirect(appOrigin);
   });
@@ -1012,6 +1013,7 @@ export function createApp(options: AppOptions = {}) {
     botUsername: telegramBotUsername,
     webhookSecret: options.telegramWebhookSecret ?? "",
   });
+  void linkEarlierTelegramUsers(store, telegramBotToken);
 
   function findListings(query: unknown) {
     const input = z
