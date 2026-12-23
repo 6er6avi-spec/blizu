@@ -168,15 +168,17 @@ function LinkedAccounts() {
 }
 
 
-function useTelegramChatStatus() {
+// watch: the user is connecting on another device, so keep checking.
+export function useTelegramChatStatus({ watch = false } = {}) {
   return useQuery({
     queryKey: ["telegram-chat-link"],
-    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null }>("/messaging/telegram/status"),
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null; botUrl: string | null }>("/messaging/telegram/status"),
+    refetchInterval: (query) => (watch && !query.state.data?.connected ? 3000 : false),
     retry: false,
   });
 }
 
-function useTelegramConnect() {
+export function useTelegramConnect() {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const connect = async () => {

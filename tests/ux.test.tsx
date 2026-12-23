@@ -1685,6 +1685,9 @@ test("PM-83: a phone offers the Telegram app, a code and the number login with a
     const link = await screen.findByRole("link", { name: "Войти через приложение Telegram" });
     const url = new URL(link.getAttribute("href")!);
     assert.equal(url.host + url.pathname, "t.me/RyadomMonBot");
+    // One button only; the number login waits behind a link.
+    assert.ok(!document.querySelector("script[data-telegram-login]"));
+    fireEvent.click(screen.getByRole("button", { name: "Нет Telegram на этом телефоне?" }));
     assert.ok(screen.getByText("Кода не будет. Откройте Telegram и подтвердите вход."));
     assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'), "the number login stays");
     assert.ok(!screen.queryByLabelText("Код от бота"));
@@ -1700,12 +1703,38 @@ test("PM-83: a phone offers the Telegram app, a code and the number login with a
   }
 });
 
-test("PM-83: a computer keeps the usual Telegram login", async () => {
+test("PM-83: a computer also offers the Telegram app first and the number login behind a link", async () => {
   useBotFixture();
   mount();
   fireEvent.click(await header().findByRole("button", { name: "Войти" }));
-  await waitFor(() => assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]')));
-  assert.ok(!screen.queryByRole("link", { name: "Войти через приложение Telegram" }));
+  assert.ok(await screen.findByRole("link", { name: "Войти через приложение Telegram" }));
+  assert.ok(!document.querySelector("script[data-telegram-login]"));
+  fireEvent.click(screen.getByRole("button", { name: "Нет приложения Telegram?" }));
+  assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'));
+});
+
+test("PM-81: the chats page links to the bot, with a QR code on a computer", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const tokens = () => fixture.store.get<{ n: number }>("SELECT COUNT(*) n FROM telegram_link_tokens")!.n;
+  const first = mount("/dashboard/messages");
+  assert.ok(await screen.findByRole("button", { name: "Подключить Telegram" }));
+  assert.equal(tokens(), 0, "no link is made until it is needed");
+  fireEvent.click(screen.getByRole("button", { name: "QR-код для телефона" }));
+  assert.ok(await screen.findByRole("img", { name: "QR-код для входа в бота" }));
+  assert.equal(tokens(), 1);
+  first.unmount();
+  client.clear();
+
+  const at = new Date().toISOString();
+  fixture.store.run(
+    "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,linkedAt,consentAt,greetedAt) VALUES ('demo-customer','777011','777011',?,?,?)",
+    at, at, at,
+  );
+  mount("/dashboard/messages");
+  const link = await screen.findByRole("link", { name: "Открыть бота" });
+  assert.equal(link.getAttribute("href"), "https://t.me/RyadomMonBot");
+  assert.ok(!screen.queryByRole("button", { name: "Подключить Telegram" }));
 });
 
 test("PM-83: the bot button signs in at once in the same browser and asks in another one", async () => {

@@ -1002,6 +1002,11 @@
   justify-content: center;
   min-height: 42px;
 }
+/* Telegram's button supports both themes. Without the same value here the browser puts an opaque
+   dark background behind it on devices with a dark theme. */
+.telegram-login-widget iframe {
+  color-scheme: light dark;
+}
 .telegram-app-login {
   display: grid;
   gap: 14px;
@@ -1012,10 +1017,67 @@
 }
 .telegram-app-login-fallback {
   display: grid;
-  gap: 2px;
+  gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
   text-align: center;
+}
+.telegram-app-login-fallback p {
+  display: grid;
+  gap: 2px;
+}
+.telegram-app-login-no-app {
+  justify-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted, #66746f);
+  font: inherit;
+  font-size: 0.92rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.telegram-bot-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+.conversation-thread .telegram-bot-link {
+  margin: 16px 0 0;
+}
+.telegram-bot-link-text {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 2px;
+}
+.telegram-bot-link-text span,
+.telegram-bot-link-qr > span {
+  color: var(--muted, #66746f);
+  font-size: 0.9rem;
+}
+.telegram-bot-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.telegram-bot-link-qr {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.telegram-bot-qr {
+  width: 200px;
+  height: 200px;
+  border-radius: 8px;
 }
 .telegram-app-login-fallback span,
 .telegram-login-page small {

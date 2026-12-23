@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { Store } from "./db.js";
-import { linkEarlierTelegramUsers, sendTelegramConversationMessage } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, sendTelegramConversationMessage } from "./telegram-bridge.js";
 
 test("Telegram bot chat can be linked only with a valid one-time private-chat token and revoked", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-"));
@@ -46,6 +46,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
     assert.deepEqual(status.body, {
       connected: true, username: "test_member",
       linkedAt: status.body.linkedAt,
+      botUrl: "https://t.me/RyadomMonBot",
     });
     assert.equal(store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='777001'")?.userId, "demo-customer");
     const at = new Date().toISOString();
@@ -298,6 +299,62 @@ test("people who registered through Telegram earlier are connected without signi
       store.all<{ userId: string }>("SELECT userId FROM telegram_chat_links").map((row) => row.userId),
       ["earlier"],
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("PM-81: people connected before the bot greeted anyone get one greeting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-greeting-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  const greeted: string[] = [];
+  const answers: Record<string, number> = { "202": 403, "203": 500 };
+  globalThis.fetch = async (_url, init) => {
+    const chatId = JSON.parse(String(init?.body)).chat_id;
+    greeted.push(chatId);
+    const status = answers[chatId] ?? 200;
+    return new Response(JSON.stringify({ ok: status === 200 }), { status });
+  };
+  try {
+    // The table as the first version created it, with a chat already connected.
+    const at = "2026-12-23T15:36:14.958Z";
+    store.db.exec(`CREATE TABLE telegram_chat_links (userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      chatId TEXT NOT NULL UNIQUE, telegramUserId TEXT NOT NULL, username TEXT NOT NULL DEFAULT '',
+      linkedAt TEXT NOT NULL, consentAt TEXT NOT NULL, revokedAt TEXT)`);
+    for (const [id, chatId] of [["greet-me", "201"], ["refuses", "202"], ["telegram-down", "203"]]) {
+      store.run("INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id, id, id + "@example.test", "x", "Будва", "customer", "", 1, at);
+      store.run("INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+        id, chatId, chatId, "name_" + chatId, at, at);
+    }
+    createApp({ store, demo: true, dataDir: dir, origin: "https://blizu.test" });
+
+    // Two at once must not greet twice.
+    await Promise.all([
+      linkEarlierTelegramUsers(store, "test-bot-token"),
+      linkTelegramChatOnLogin(store, "test-bot-token", "greet-me", "201", ""),
+    ]);
+    assert.deepEqual([...greeted].sort(), ["201", "202", "203"]);
+    assert.deepEqual(
+      store.all<{ userId: string; username: string; linkedAt: string; greeted: number }>(
+        "SELECT userId,username,linkedAt,greetedAt IS NOT NULL greeted FROM telegram_chat_links ORDER BY chatId",
+      ).map((row) => ({ ...row })),
+      [
+        { userId: "greet-me", username: "name_201", linkedAt: at, greeted: 1 },
+        { userId: "telegram-down", username: "name_203", linkedAt: at, greeted: 0 },
+      ],
+      "a refusal disconnects the chat, a failure of Telegram itself does not",
+    );
+
+    greeted.length = 0;
+    delete answers["203"];
+    await linkTelegramChatOnLogin(store, "test-bot-token", "greet-me", "201", "");
+    await linkTelegramChatOnLogin(store, "test-bot-token", "telegram-down", "203", "");
+    await linkEarlierTelegramUsers(store, "test-bot-token");
+    assert.deepEqual(greeted, ["203"], "only the one that has not got its greeting yet");
   } finally {
     globalThis.fetch = originalFetch;
     store.close();
