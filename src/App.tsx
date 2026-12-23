@@ -601,7 +601,7 @@ export default function App() {
             path={orderHelpPath}
             element={<OrderHelpPage create={createAction} />}
           />
-          <Route path="/providers/:id" element={<PublicProviderPage />} />
+          <Route path="/providers/:id" element={<PublicProviderPage authorize={authorize} />} />
           <Route
             path="/listings/:id"
             element={
