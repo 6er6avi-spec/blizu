@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { createResendLoginCodeSender } from "./email-auth.js";
+import { attachConversationEmailNotifications, createResendConversationEmailSender } from "./email-notifications.js";
 import { attachRealtimeNotifications } from "./realtime.js";
 import { attachWebPushNotifications } from "./web-push.js";
 
@@ -21,6 +22,10 @@ if (process.env.RESEND_API_KEY && (!process.env.EMAIL_FROM || !process.env.AUTH_
 const sendEmailCode =
   process.env.RESEND_API_KEY && process.env.EMAIL_FROM
     ? createResendLoginCodeSender(process.env.RESEND_API_KEY, process.env.EMAIL_FROM)
+    : undefined;
+const sendConversationEmail =
+  process.env.RESEND_API_KEY && process.env.EMAIL_FROM
+    ? createResendConversationEmailSender(process.env.RESEND_API_KEY, process.env.EMAIL_FROM)
     : undefined;
 const { app, store, checkStaleOrders } = createApp({
   production,
@@ -82,6 +87,13 @@ const closeWebPush = attachWebPushNotifications(store, {
   privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   subject: process.env.VAPID_SUBJECT ?? "mailto:admin@blizu.club",
 });
+const closeConversationEmails = sendConversationEmail
+  ? attachConversationEmailNotifications(
+      store,
+      sendConversationEmail,
+      process.env.APP_ORIGIN ?? "http://localhost:5173",
+    )
+  : () => {};
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
@@ -95,6 +107,7 @@ const shutdown = () => {
   clearInterval(timer);
   closeRealtime();
   closeWebPush();
+  closeConversationEmails();
   server.close(() => {
     store.close();
     process.exit(0);

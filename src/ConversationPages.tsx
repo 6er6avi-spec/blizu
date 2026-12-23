@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, MessageCircle, Send } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -108,6 +108,29 @@ function ThreadView({ id, user }: { id: string; user: User }) {
         { signal },
       ),
   });
+  useEffect(() => {
+    const updatePresence = (active: boolean) => {
+      void api(`/conversations/${id}/active`, {
+        method: "POST",
+        body: json({ active }),
+      }).catch(() => {});
+    };
+    const sync = () => {
+      updatePresence(document.visibilityState === "visible" && document.hasFocus());
+    };
+    sync();
+    const heartbeat = window.setInterval(sync, 15_000);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+      updatePresence(false);
+    };
+  }, [id]);
   const send = useMutation({
     mutationFn: (text: string) =>
       api(`/conversations/${id}/messages`, {

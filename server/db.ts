@@ -144,6 +144,10 @@ export class Store {
         viber TEXT NOT NULL DEFAULT '', showListingContacts INTEGER NOT NULL DEFAULT 0
           CHECK(showListingContacts IN (0,1))
       );
+      CREATE TABLE IF NOT EXISTS user_notification_preferences (
+        userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1))
+      );
       CREATE TABLE IF NOT EXISTS listing_conversations (
         id TEXT PRIMARY KEY, listingId TEXT NOT NULL REFERENCES listings(id),
         customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),

@@ -53,6 +53,7 @@ import { registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
+import { markConversationActive } from "./conversation-presence.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
@@ -773,6 +774,23 @@ export function createApp(options: AppOptions = {}) {
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
       userId,
     );
+  app.get("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const preferences = store.get<{ emailMessages: number }>(
+      "SELECT emailMessages FROM user_notification_preferences WHERE userId=?",
+      req.user!.id,
+    );
+    res.json({ emailMessages: preferences?.emailMessages !== 0 });
+  });
+  app.patch("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ emailMessages: z.boolean() }).strict().parse(req.body);
+    store.run(
+      `INSERT INTO user_notification_preferences(userId,emailMessages) VALUES (?,?)
+       ON CONFLICT(userId) DO UPDATE SET emailMessages=excluded.emailMessages`,
+      req.user!.id,
+      Number(input.emailMessages),
+    );
+    res.json({ emailMessages: input.emailMessages });
+  });
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
@@ -2012,6 +2030,18 @@ export function createApp(options: AppOptions = {}) {
   app.delete("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
     const input = z.object({ endpoint: z.string().url() }).parse(req.body);
     store.run("DELETE FROM push_subscriptions WHERE userId=? AND endpoint=?", req.user!.id, input.endpoint);
+    res.json({ ok: true });
+  });
+  app.post("/api/conversations/:id/active", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ active: z.boolean() }).strict().parse(req.body);
+    const conversationId = String(req.params.id);
+    const participant = store.get<{ id: string }>(
+      "SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversationId=c.id WHERE c.id=? AND cp.userId=?",
+      conversationId,
+      req.user!.id,
+    );
+    if (!participant) throw new HttpError(404, "Диалог не найден.");
+    markConversationActive(req.user!.id, conversationId, input.active);
     res.json({ ok: true });
   });
   app.get("/api/notifications", requireUser, (req: AuthRequest, res) =>
