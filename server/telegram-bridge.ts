@@ -290,27 +290,11 @@ export function registerTelegramBridge(
   });
 }
 
-// A bot may only write to people who started it. "typing" is refused otherwise and
-// leaves no message in the chat.
-async function canMessageTelegramUser(botToken: string, telegramUserId: string) {
-  if (!botToken) return false;
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendChatAction`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: telegramUserId, action: "typing" }),
-      signal: AbortSignal.timeout(2000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-// In a private chat the Telegram user id is also the chat id. After a Telegram login we
-// connect that chat for notifications if the bot may already write there, unless the user
-// switched Telegram off in the profile or the chat belongs to another account.
-// Otherwise the login still succeeds and the chat is connected from the profile.
+// Telegram Login gives the user's numeric id, which is also the id of their private chat
+// with the bot. After a Telegram login the bot greets the user, so it appears in their chat
+// list, and only then the chat is connected: Telegram accepts the greeting only if the user
+// allowed the bot to write. Skipped if the user switched Telegram off in the profile or the
+// chat belongs to another account. Never throws: the login itself does not depend on it.
 export async function linkTelegramChatOnLogin(
   store: Store,
   botToken: string,
@@ -318,24 +302,45 @@ export async function linkTelegramChatOnLogin(
   telegramUserId: string,
   username: string,
 ) {
-  if (!/^\d{1,20}$/.test(telegramUserId)) return false;
-  if (store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", userId)) return false;
-  if (!(await canMessageTelegramUser(botToken, telegramUserId))) return false;
-  return store.transaction(() => {
+  if (!botToken || !/^\d{1,20}$/.test(telegramUserId)) return;
+  const mayLink = () => {
     if (store.get("SELECT userId FROM telegram_autolink_optouts WHERE userId=?", userId)) return false;
     if (store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", userId)) return false;
     const owner = store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId=?", telegramUserId);
-    if (owner && owner.userId !== userId) return false;
-    const at = now();
-    store.run(
-      `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
-       VALUES (?,?,?,?,?,?,NULL)
-       ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
-         username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
-      userId, telegramUserId, telegramUserId, username.slice(0, 64), at, at,
-    );
-    return true;
-  });
+    return !owner || owner.userId === userId;
+  };
+  try {
+    if (!mayLink()) return;
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: telegramUserId,
+        text: "Вы вошли в Blizu через Telegram.\n\nСюда будут приходить новые сообщения из ваших переписок. Чтобы ответить, используйте «Ответить» на сообщении. Список переписок: /chats.\n\nОтключить можно в профиле на сайте.",
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      console.warn("Telegram refused the greeting, chat is not connected", { userId, status: response.status });
+      return;
+    }
+    store.transaction(() => {
+      // The user may have changed the connection while Telegram was answering.
+      if (!mayLink()) return;
+      const at = now();
+      store.run(
+        `INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt,revokedAt)
+         VALUES (?,?,?,?,?,?,NULL)
+         ON CONFLICT(userId) DO UPDATE SET chatId=excluded.chatId,telegramUserId=excluded.telegramUserId,
+           username=excluded.username,linkedAt=excluded.linkedAt,consentAt=excluded.consentAt,revokedAt=NULL`,
+        userId, telegramUserId, telegramUserId, username.slice(0, 64), at, at,
+      );
+    });
+  } catch (error) {
+    console.error("Telegram greeting failed, chat is not connected", {
+      userId, reason: error instanceof Error ? error.name : "unknown",
+    });
+  }
 }
 
 export async function sendTelegramConversationMessage(
@@ -374,6 +379,9 @@ export async function sendTelegramConversationMessage(
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
+      // 403: the user blocked the bot, so the profile must offer to connect Telegram again.
+      if (response.status === 403)
+        store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
       store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
       return;
     }

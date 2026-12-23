@@ -307,10 +307,13 @@ test("Telegram login creates a verified account and can link to an authenticated
     return { ...data, state, hash };
   }
   const originalFetch = globalThis.fetch;
+  const greeted: string[] = [];
   let botMayWrite = false;
-  globalThis.fetch = async () => new Response(JSON.stringify({ ok: botMayWrite }), {
-    status: botMayWrite ? 200 : 403,
-  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = async (_url, init) => {
+    greeted.push(JSON.parse(String(init?.body)).chat_id);
+    return new Response(JSON.stringify({ ok: botMayWrite }), { status: botMayWrite ? 200 : 403 });
+  };
   try {
     const guest = request.agent(f.app);
     const prepared = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
@@ -327,15 +330,21 @@ test("Telegram login creates a verified account and can link to an authenticated
       )?.userId,
       me.body.user.id,
     );
-    // PM-129: the chat is connected on login only if the bot may write to the user.
-    assert.equal(
-      f.store.get("SELECT userId FROM telegram_chat_links WHERE chatId='123456789'"),
-      undefined,
-    );
+    // PM-129: the bot greets the user on login. Without permission to write, the profile
+    // must not say that the chat is connected.
+    await settle();
+    assert.deepEqual(greeted, ["123456789"]);
+    assert.equal((await guest.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
+
     botMayWrite = true;
-    const retry = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
-    await guest.get("/api/auth/telegram/callback")
-      .query(signedPayload("123456789", new URL(retry.body.authUrl).searchParams.get("state")!)).expect(302);
+    for (let i = 0; i < 2; i++) {
+      const retry = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+      await guest.get("/api/auth/telegram/callback")
+        .query(signedPayload("123456789", new URL(retry.body.authUrl).searchParams.get("state")!)).expect(302);
+      await settle();
+    }
+    assert.equal((await guest.get("/api/messaging/telegram/status").expect(200)).body.connected, true);
+    assert.deepEqual(greeted, ["123456789", "123456789"], "a connected chat is greeted only once");
     assert.equal(
       f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='123456789' AND revokedAt IS NULL")?.userId,
       me.body.user.id,
@@ -344,6 +353,7 @@ test("Telegram login creates a verified account and can link to an authenticated
     const again = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
     await guest.get("/api/auth/telegram/callback")
       .query(signedPayload("123456789", new URL(again.body.authUrl).searchParams.get("state")!)).expect(302);
+    await settle();
     assert.equal(
       f.store.get("SELECT userId FROM telegram_chat_links WHERE chatId='123456789'"),
       undefined,
@@ -357,6 +367,7 @@ test("Telegram login creates a verified account and can link to an authenticated
     assert.ok(linkState);
     await member.get("/api/auth/telegram/callback")
       .query(signedPayload("987654321", linkState!)).expect(302);
+    await settle();
     assert.equal(
       f.store.get<{ userId: string }>(
         "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='987654321'",

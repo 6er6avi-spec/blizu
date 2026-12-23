@@ -215,3 +215,37 @@ test("ambiguous Telegram send failure is not automatically retried", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a chat is disconnected when the user has blocked the bot", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-blocked-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false }), { status: 403 });
+  createApp({
+    store, demo: true, dataDir: dir, origin: "https://blizu.test",
+    telegramBotToken: "test-bot-token",
+    telegramBotUsername: "RyadomMonBot",
+    telegramWebhookSecret: "test-webhook-secret",
+  });
+  try {
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777003", "777003", "test_member", at, at,
+    );
+    store.run(
+      "INSERT INTO conversations (id,kind,contextId,customerId,providerId,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)",
+      "blocked-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at,
+    );
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-blocked", "blocked-thread", "Проверка");
+    assert.equal(store.get<{ status: string }>(
+      "SELECT status FROM telegram_outbound_deliveries WHERE messageId=?",
+      "internal-message-blocked",
+    )?.status, "failed");
+    assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE userId='demo-customer'"), undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
