@@ -8,6 +8,7 @@ import request from "supertest";
 import { createApp } from "../server/app";
 import { Store } from "../server/db";
 import { importTelegramAds } from "../server/import-telegram";
+import { confirmTelegramLogin } from "../server/telegram-app-login";
 import {
   selectTelegramAds,
   TELEGRAM_GROUP_ID,
@@ -1658,4 +1659,77 @@ test("operator user controls block and unblock an account and the audit tab show
   assert.ok(audit.getByText("Аккаунт разблокирован"));
   assert.ok(audit.getAllByText("Блокировка: да").length > 0);
   assert.ok(audit.getAllByText("Блокировка: нет").length > 0);
+});
+
+function useBotFixture() {
+  fixture.store.close();
+  fixture = createApp({
+    store: new Store(":memory:"), demo: true, dataDir: dir, origin: "http://blizu.test",
+    telegramBotToken: "test-bot-token", telegramBotUsername: "RyadomMonBot", telegramWebhookSecret: "test-secret",
+  });
+  agent = request.agent(fixture.app);
+}
+function useUserAgent(value: string) {
+  Object.defineProperty(navigator, "userAgent", { value, configurable: true });
+  return () => Reflect.deleteProperty(navigator, "userAgent");
+}
+const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+const maria = { id: "777010", name: "Мария", username: "maria" };
+
+test("PM-83: a phone offers the Telegram app, a code and the number login with a hint", async () => {
+  useBotFixture();
+  const restore = useUserAgent(iphone);
+  try {
+    mount();
+    fireEvent.click(await header().findByRole("button", { name: "Войти" }));
+    const link = await screen.findByRole("link", { name: "Войти через приложение Telegram" });
+    const url = new URL(link.getAttribute("href")!);
+    assert.equal(url.host + url.pathname, "t.me/RyadomMonBot");
+    assert.ok(screen.getByText("Кода не будет. Откройте Telegram и подтвердите вход."));
+    assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'), "the number login stays");
+    assert.ok(!screen.queryByLabelText("Код от бота"));
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    const { code } = confirmTelegramLogin(fixture.store, url.searchParams.get("start")!, maria)!;
+    fireEvent.change(screen.getByLabelText("Код от бота"), { target: { value: code } });
+    fireEvent.click(screen.getByRole("button", { name: "Войти по коду" }));
+    await waitFor(() => assert.ok(!screen.queryByLabelText("Код от бота")));
+    assert.equal((await agent.get("/api/auth/me")).body.user.name, "Мария");
+  } finally {
+    restore();
+  }
+});
+
+test("PM-83: a computer keeps the usual Telegram login", async () => {
+  useBotFixture();
+  mount();
+  fireEvent.click(await header().findByRole("button", { name: "Войти" }));
+  await waitFor(() => assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]')));
+  assert.ok(!screen.queryByRole("link", { name: "Войти через приложение Telegram" }));
+});
+
+test("PM-83: the bot button signs in at once in the same browser and asks in another one", async () => {
+  useBotFixture();
+  const start = async () => {
+    const prepared = await agent.post("/api/auth/telegram/prepare").set("Origin", "http://blizu.test").send({});
+    return confirmTelegramLogin(fixture.store, new URL(prepared.body.appUrl).searchParams.get("start")!, maria)!.linkToken;
+  };
+  const first = mount("/login/telegram#" + (await start()));
+  await waitFor(async () => assert.equal((await agent.get("/api/auth/me")).body.user?.name, "Мария"));
+  first.unmount();
+  client.clear();
+
+  agent = request.agent(fixture.app);
+  const token = await start();
+  agent = request.agent(fixture.app);
+  mount("/login/telegram#" + token);
+  assert.ok(await screen.findByText("Вы входите в Blizu как Мария."));
+  assert.equal((await agent.get("/api/auth/me")).body.user, null);
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Войти" }));
+  await waitFor(async () => assert.equal((await agent.get("/api/auth/me")).body.user?.name, "Мария"));
+  cleanup();
+  client.clear();
+
+  mount("/login/telegram#" + token);
+  assert.ok(await screen.findByText("Ссылка для входа устарела или уже использована. Начните вход заново."));
 });

@@ -777,6 +777,19 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 Сохранить новый пароль|Save new password|Sačuvaj novu lozinku
 Сохраняем…|Saving…|Čuvanje…
 Пароль обновлён.|Password updated.|Lozinka je ažurirana.
+Войти через приложение Telegram|Sign in with the Telegram app|Prijavite se putem aplikacije Telegram
+В боте нажмите «Начать», затем «Войти в Blizu». Если сайт откроется в другом браузере, а вы хотите войти здесь, введите код от бота.|In the bot, press Start, then “Войти в Blizu”. If the site opens in another browser and you want to sign in here, enter the code from the bot.|U botu pritisnite Start, zatim „Войти в Blizu“. Ako se sajt otvori u drugom pregledaču, a želite da se prijavite ovdje, unesite kod koji je poslao bot.
+Войти по коду|Sign in with the code|Prijavite se kodom
+Проверяем…|Checking…|Provjera…
+Код от бота|Code from the bot|Kod od bota
+Нет Telegram на этом телефоне? Войдите по номеру.|No Telegram on this phone? Sign in with your number.|Nemate Telegram na ovom telefonu? Prijavite se brojem.
+Кода не будет. Откройте Telegram и подтвердите вход.|There will be no code. Open Telegram and confirm the sign-in.|Kod neće stići. Otvorite Telegram i potvrdite prijavu.
+Вход через Telegram|Telegram sign-in|Prijava putem Telegrama
+Вы входите в Blizu как {0}.|You are signing in to Blizu as {0}.|Prijavljujete se na Blizu kao {0}.
+Вы входите в Blizu через Telegram.|You are signing in to Blizu with Telegram.|Prijavljujete se na Blizu putem Telegrama.
+Если это не ваше имя, закройте страницу.|If this is not your name, close the page.|Ako ovo nije vaše ime, zatvorite stranicu.
+Ссылка для входа устарела или уже использована. Начните вход заново.|The sign-in link has expired or was already used. Start again.|Link za prijavu je istekao ili je već iskorišćen. Počnite ponovo.
+Код не подошёл или устарел. Проверьте код или начните вход заново.|The code is wrong or has expired. Check the code or start again.|Kod nije ispravan ili je istekao. Provjerite kod ili počnite ponovo.
 Вход через Telegram включён|Telegram sign-in is on|Prijava putem Telegrama je uključena
 Сообщения в Telegram|Messages in Telegram|Poruke na Telegramu
 Проверяем подключение…|Checking connection…|Provjera povezivanja…

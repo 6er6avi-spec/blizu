@@ -354,6 +354,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   demoLogin: (role: string) => Promise<void>;
   emailCodeLogin: (email: string, code: string) => Promise<void>;
+  telegramAppLogin: (proof: { token: string } | { code: string }) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -386,6 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
         emailCodeLogin: (email, code) => setAuth("/auth/email/verify", { email, code }),
+        telegramAppLogin: (proof) => setAuth("/auth/telegram/app/finish", proof),
         logout: async () => {
           await api("/auth/logout", { method: "POST" });
           await qc.cancelQueries();

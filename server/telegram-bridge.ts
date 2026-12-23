@@ -9,6 +9,12 @@ import {
   parseTelegramStartToken,
   verifyTelegramWebhookSecret,
 } from "./telegram-messenger.js";
+import {
+  confirmTelegramLogin,
+  createTelegramLoginTable,
+  isTelegramLoginStart,
+  telegramLoginMessage,
+} from "./telegram-app-login.js";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -26,12 +32,28 @@ async function sendTelegramText(botToken: string, chatId: string, text: string) 
   }
 }
 
+async function sendTelegramLogin(botToken: string, message: ReturnType<typeof telegramLoginMessage>) {
+  if (!botToken) return;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(message),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) console.warn("Telegram refused the login message", { status: response.status });
+  } catch (error) {
+    console.error("Telegram login message failed", { reason: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
 export function registerTelegramBridge(
   app: Express,
   store: Store,
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
-  options: { botToken: string; botUsername: string; webhookSecret: string },
+  options: { botToken: string; botUsername: string; webhookSecret: string; appOrigin: string },
 ) {
+  createTelegramLoginTable(store);
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS telegram_chat_links (
       userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -136,6 +158,7 @@ export function registerTelegramBridge(
     let linkedUserId: string | null = null;
     let replyConversationId: string | null = null;
     let botReply: string | null = null;
+    let loginMessage: ReturnType<typeof telegramLoginMessage> | null = null;
     try {
       store.transaction(() => {
         store.run("DELETE FROM telegram_webhook_updates WHERE receivedAt<?", new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString());
@@ -149,6 +172,19 @@ export function registerTelegramBridge(
           "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL",
           update.chatId,
         );
+
+        if (startToken && isTelegramLoginStart(startToken)) {
+          const from = (req.body as any).message.from as Record<string, unknown>;
+          const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+          const confirmed = confirmTelegramLogin(store, startToken, {
+            id: update.fromId,
+            name: [text(from.first_name), text(from.last_name)].filter(Boolean).join(" ").slice(0, 80),
+            username: text(from.username).slice(0, 64),
+          });
+          if (confirmed) loginMessage = telegramLoginMessage(options.appOrigin, update.chatId, confirmed);
+          else botReply = "Эта ссылка для входа уже использована или устарела. Вернитесь на сайт Blizu и начните вход заново.";
+          return;
+        }
 
         if (startToken) {
           const pending = store.get<{ userId: string }>(
@@ -280,7 +316,9 @@ export function registerTelegramBridge(
       return;
     }
 
-    if (linkedUserId && replyConversationId && options.botToken) {
+    if (loginMessage) {
+      void sendTelegramLogin(options.botToken, loginMessage);
+    } else if (linkedUserId && replyConversationId && options.botToken) {
       // A short acknowledgement avoids sending the same text back as a duplicate Telegram message.
       void sendTelegramText(options.botToken, update.chatId, "Сообщение отправлено в выбранную переписку Blizu.");
     } else if (botReply && options.botToken) {

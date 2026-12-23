@@ -50,7 +50,13 @@ import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.j
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
 import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
-import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
+import {
+  createTelegramLoginUrl,
+  previewTelegramLogin,
+  takeTelegramLoginByCode,
+  takeTelegramLoginByLink,
+} from "./telegram-app-login.js";
+import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData, type TelegramIdentity } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
 import { markConversationActive } from "./conversation-presence.js";
@@ -515,6 +521,10 @@ export function createApp(options: AppOptions = {}) {
     res.json({
       botUsername: telegramBotUsername,
       authUrl: appOrigin + "/api/auth/telegram/callback?state=" + encodeURIComponent(state),
+      // Needs the bot webhook, because the bot answers in the chat.
+      appUrl: !req.user && options.telegramWebhookSecret
+        ? createTelegramLoginUrl(store, telegramBotUsername, state)
+        : null,
     });
   });
   app.get("/api/auth/telegram/callback", async (req: AuthRequest, res) => {
@@ -566,10 +576,18 @@ export function createApp(options: AppOptions = {}) {
       await linkTelegramChatOnLogin(store, telegramBotToken, pending.userId, identity.id, identity.username);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
+    await signInWithTelegram(res, identity);
+    res.redirect(appOrigin);
+  });
+  // Both Telegram logins end here, so the same Telegram account always opens the same Blizu account.
+  async function signInWithTelegram(res: Response, identity: TelegramIdentity) {
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
     if (linked) {
       void linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
-      startSession(res, linked.userId);
-      return res.redirect(appOrigin);
+      return startSession(res, linked.userId);
     }
     const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
     const existingEmail = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", email);
@@ -598,8 +616,28 @@ export function createApp(options: AppOptions = {}) {
       );
     });
     void linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
-    startSession(res, id);
-    res.redirect(appOrigin);
+    return startSession(res, id);
+  }
+  const telegramLoginToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+  const telegramLoginExpired = "Ссылка для входа устарела или уже использована. Начните вход заново.";
+  app.post("/api/auth/telegram/app/preview", authLimiter, (req, res) => {
+    const token = telegramLoginToken.safeParse(req.body?.token);
+    const preview = token.success && previewTelegramLogin(store, token.data, req.cookies.blizu_telegram_state);
+    if (!preview) throw new HttpError(401, telegramLoginExpired);
+    res.json(preview);
+  });
+  app.post("/api/auth/telegram/app/finish", authLimiter, async (req, res) => {
+    const token = telegramLoginToken.safeParse(req.body?.token);
+    const code = z.string().regex(/^\d{6}$/).safeParse(req.body?.code);
+    const identity = token.success
+      ? takeTelegramLoginByLink(store, token.data)
+      : code.success
+        ? takeTelegramLoginByCode(store, code.data, req.cookies.blizu_telegram_state)
+        : null;
+    if (!identity)
+      throw new HttpError(401, token.success ? telegramLoginExpired : "Код не подошёл или устарел. Проверьте код или начните вход заново.");
+    const user = await signInWithTelegram(res, identity);
+    res.json({ user });
   });
   function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -1012,6 +1050,7 @@ export function createApp(options: AppOptions = {}) {
     botToken: telegramBotToken,
     botUsername: telegramBotUsername,
     webhookSecret: options.telegramWebhookSecret ?? "",
+    appOrigin,
   });
   void linkEarlierTelegramUsers(store, telegramBotToken);
 

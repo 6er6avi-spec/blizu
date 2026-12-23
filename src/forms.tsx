@@ -354,7 +354,10 @@ export function AuthModal({
             </a>
           )}
           {providers.data.telegram && providers.data.telegramBotUsername && (
-            <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+            <TelegramLoginWidget
+              botUsername={providers.data.telegramBotUsername}
+              onSuccess={onSuccess}
+            />
           )}
         </div>
       )}
