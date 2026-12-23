@@ -32,6 +32,24 @@ export function TelegramAppLogin({
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  // The bot's button opens the site in a new tab. Coming back to this one finds the login done.
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      auth.resume().then((signedIn) => {
+        if (signedIn && active) onSuccess();
+      }, () => {});
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [opened]);
   return (
     <div className="telegram-app-login">
       <a

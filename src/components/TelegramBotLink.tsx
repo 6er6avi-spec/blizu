@@ -75,6 +75,7 @@ export function TelegramBotLink() {
       {qrOpen && (
         <div className="telegram-bot-link-qr">
           {qrUrl && <QrImage value={qrUrl} label={tr("QR-код для входа в бота")} />}
+          <strong>@{new URL(status.data.botUrl).pathname.slice(1)}</strong>
           <span>{tr("Наведите камеру телефона, и откроется бот Blizu.")}</span>
           <FormError message={connected ? "" : personal.error?.message} />
         </div>

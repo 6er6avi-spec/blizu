@@ -1712,6 +1712,19 @@ test("PM-83: a computer also offers the Telegram app first and the number login 
   assert.ok(!document.querySelector("script[data-telegram-login]"));
   fireEvent.click(screen.getByRole("button", { name: "Нет приложения Telegram?" }));
   assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'));
+
+  // The bot's button finishes the login in another tab of this browser; this tab follows.
+  const link = screen.getByRole("link", { name: "Войти через приложение Telegram" });
+  const start = new URL(link.getAttribute("href")!).searchParams.get("start")!;
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  const { linkToken } = confirmTelegramLogin(fixture.store, start, maria)!;
+  fireEvent.focus(window);
+  await Promise.allSettled([...inflight]);
+  assert.ok(screen.getByLabelText("Код от бота"), "not signed in yet, so the form stays");
+  await agent.post("/api/auth/telegram/app/finish").set("Origin", "http://blizu.test").send({ token: linkToken }).expect(200);
+  fireEvent.focus(window);
+  await waitFor(() => assert.ok(!screen.queryByLabelText("Код от бота")));
 });
 
 test("PM-81: the chats page links to the bot, with a QR code on a computer", async () => {
@@ -1724,6 +1737,7 @@ test("PM-81: the chats page links to the bot, with a QR code on a computer", asy
   fireEvent.click(screen.getByRole("button", { name: "QR-код для телефона" }));
   assert.ok(await screen.findByRole("img", { name: "QR-код для входа в бота" }));
   assert.equal(tokens(), 1);
+  assert.ok(screen.getByText("@RyadomMonBot"));
   first.unmount();
   client.clear();
 
