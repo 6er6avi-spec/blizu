@@ -1022,6 +1022,13 @@ test("listing conversations notify the author and only participants can read or 
         (item: { href: string }) => item.href.endsWith(id),
       ),
     );
+    // PM-134: the listing page asks for the buyer's own chat so it can open it.
+    const chatFor = async (who: typeof buyer) =>
+      (await who.get("/api/listings/l-repair/conversation").expect(200)).body.id;
+    assert.equal(await chatFor(buyer), id);
+    assert.equal(await chatFor(outsider), null);
+    assert.equal(await chatFor(author), null);
+    await request(f.app).get("/api/listings/l-repair/conversation").expect(401);
     await outsider.get(`/api/conversations/${id}`).expect(404);
     await outsider
       .post(`/api/conversations/${id}/messages`)

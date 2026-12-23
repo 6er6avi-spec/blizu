@@ -71,6 +71,7 @@ import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
+import { useListingConversation } from "./listing-conversation";
 import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
 import { categoryName, cityName, serviceAreaName } from "./market-copy";
@@ -645,6 +646,17 @@ function ListingDetail({
   const [params, setParams] = useSearchParams();
   const [shareUrl, setShareUrl] = useState("");
   const [messageOpen, setMessageOpen] = useState(false);
+  const conversationId = useListingConversation(
+    listing.id,
+    user?.id !== listing.providerId,
+  ).data?.id;
+  const messageAuthor = () =>
+    conversationId
+      ? navigate(`/dashboard/messages/${conversationId}`)
+      : authorize(() => setMessageOpen(true));
+  const messageLabel = tr(
+    conversationId ? "Открыть переписку" : "Написать автору",
+  );
   const from =
     typeof state?.from === "string" &&
     /^\/(?:favorites|dashboard|operator|order-help|providers\/[^/?#]+|listings\/[^/?#]+)?(?:[?#]|$)/.test(
@@ -850,9 +862,9 @@ function ListingDetail({
               ) : visible ? (
                 <button
                   className="button primary full"
-                  onClick={() => authorize(() => setMessageOpen(true))}
+                  onClick={messageAuthor}
                 >
-                  {tr("Написать автору")} <MessageCircle size={17} />
+                  {messageLabel} <MessageCircle size={17} />
                 </button>
               ) : null}
             </div>
@@ -943,10 +955,10 @@ function ListingDetail({
                   <button
                     type="button"
                     className="listing-detail-hint-action"
-                    onClick={() => authorize(() => setMessageOpen(true))}
+                    onClick={messageAuthor}
                   >
                     <MessageCircle size={15} aria-hidden="true" />
-                    {tr("Написать автору")}
+                    {messageLabel}
                   </button>
                 </>
               ) : (

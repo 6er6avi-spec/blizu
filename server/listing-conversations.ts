@@ -72,6 +72,14 @@ export function registerConversationRoutes(
     });
     res.status(201).json({id});
   });
+  app.get("/api/listings/:id/conversation",requireUser,(req:AuthRequest,res)=>{
+    const thread=store.get<{id:string}>(
+      `SELECT c.id FROM conversations c JOIN listings l ON l.id=c.contextId AND l.providerId=c.providerId
+       WHERE c.kind='listing' AND c.contextId=? AND c.customerId=?`,
+      String(req.params.id),req.user!.id,
+    );
+    res.json({id:thread?.id??null});
+  });
   app.get("/api/conversations",requireUser,(req:AuthRequest,res)=>{
     const id=req.user!.id;
     const items=store.all<ListingConversation>(

@@ -1314,6 +1314,27 @@ test("a registered author can edit a listing from its primary action", async () 
   assert.equal(item.providerId, registration.body.user.id);
 });
 
+test("a listing opens the chat already started with its author instead of a new message form", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const first = mount("/listings/l-repair");
+  await screen.findByRole("button", { name: "Меню аккаунта" });
+  const [write] = await screen.findAllByRole("button", { name: "Написать автору" });
+  fireEvent.click(write);
+  fireEvent.change(await screen.findByLabelText("Ваше сообщение"), {
+    target: { value: "Здравствуйте! Ещё актуально?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  await screen.findByText("Здравствуйте! Ещё актуально?");
+  first.unmount();
+
+  mount("/listings/l-repair");
+  const [open] = await screen.findAllByRole("button", { name: "Открыть переписку" });
+  assert.equal(screen.queryByRole("button", { name: "Написать автору" }), null);
+  fireEvent.click(open);
+  await screen.findByText("Здравствуйте! Ещё актуально?");
+  assert.equal(screen.queryByRole("dialog"), null);
+});
+
 test("personal workspace links to the order list and shows listings", async () => {
   await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
   mount("/dashboard");

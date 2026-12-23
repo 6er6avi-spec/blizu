@@ -76,6 +76,8 @@ const translated = `
 Сообщение|Message|Poruka
 Отправить|Send|Pošalji
 Написать автору|Message the author|Piši autoru
+Открыть переписку|Open the chat|Otvori razgovor
+Переписка по этому объявлению уже начата.|You already have a chat about this listing.|Već imate razgovor o ovom oglasu.
 Ваше сообщение|Your message|Vaša poruka
 Здравствуйте! Объявление ещё актуально?|Hello! Is this still available?|Zdravo! Da li je oglas još aktuelan?
 Отправить сообщение|Send message|Pošalji poruku
