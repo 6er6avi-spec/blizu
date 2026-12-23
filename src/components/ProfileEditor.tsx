@@ -48,6 +48,7 @@ export function ProfileEditor({ user }: { user: User }) {
           <LinkedAccounts />
           <TelegramChatLink />
           <PasswordChange />
+          <EmailMessagePreferences />
           <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
@@ -60,6 +61,51 @@ export function ProfileEditor({ user }: { user: User }) {
           </Field>
         </div>
       </section>
+    </div>
+  );
+}
+
+function EmailMessagePreferences() {
+  const tr = useUiText();
+  const toast = useToast();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ["notification-preferences"],
+    queryFn: () => api<{ emailMessages: boolean }>("/notification-preferences"),
+  });
+  const save = useMutation({
+    mutationFn: (emailMessages: boolean) =>
+      api<{ emailMessages: boolean }>("/notification-preferences", {
+        method: "PATCH",
+        body: json({ emailMessages }),
+      }),
+    onSuccess: (result) => {
+      client.setQueryData(["notification-preferences"], result);
+      toast(tr("Настройки уведомлений сохранены."), "success");
+    },
+    onError: (error) => toast(error.message, "error"),
+  });
+  return (
+    <div className="profile-linked-auth">
+      <strong>{tr("Уведомления по электронной почте")}</strong>
+      {query.isPending ? (
+        <span>{tr("Загружаем настройки…")}</span>
+      ) : query.error ? (
+        <span>{tr("Не удалось загрузить настройки уведомлений.")}</span>
+      ) : (
+        <label className="profile-publication">
+          <input
+            type="checkbox"
+            checked={query.data.emailMessages}
+            disabled={save.isPending}
+            onChange={(event) => save.mutate(event.target.checked)}
+          />
+          <span>
+            <strong>{tr("Письма о новых сообщениях")}</strong>
+            <small>{tr("Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.")}</small>
+          </span>
+        </label>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { migrateUnifiedConversations } from "./conversation-migration.js";
 
 export class Store {
   db: DatabaseSync;
+  private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -53,7 +54,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
-        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), unit TEXT NOT NULL,
+        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1)), unit TEXT NOT NULL,
         image TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', reviewCount INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS requests (
@@ -61,7 +62,19 @@ export class Store {
         category TEXT NOT NULL, city TEXT NOT NULL, budget REAL NOT NULL CHECK(budget>=0), kind TEXT NOT NULL,
         productUrl TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', createdAt TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS offers (
+      CREATE TABLE IF NOT EXISTS listing_service_cities (
+        listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(listingId,city)
+      );
+      CREATE INDEX IF NOT EXISTS listing_service_cities_city ON listing_service_cities(city,listingId);
+      CREATE TABLE IF NOT EXISTS request_service_cities (
+        requestId TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(requestId,city)
+      );
+      CREATE INDEX IF NOT EXISTS request_service_cities_city ON request_service_cities(city,requestId);
+            CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id), providerId TEXT NOT NULL REFERENCES users(id),
         price REAL NOT NULL CHECK(price>0), message TEXT NOT NULL, eta TEXT NOT NULL, createdAt TEXT NOT NULL,
         UNIQUE(requestId, providerId)
@@ -80,12 +93,17 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS favorites (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, PRIMARY KEY(userId,listingId));
       CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, href TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(userId);
       CREATE INDEX IF NOT EXISTS listings_filter ON listings(category,city);
       CREATE INDEX IF NOT EXISTS listings_provider ON listings(providerId,createdAt);
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
     `);
+    const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
+    if (!listingColumns.some((column) => column.name === "negotiablePrice"))
+      this.db.exec("ALTER TABLE listings ADD COLUMN negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1))");
     this.transaction(() =>
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
@@ -126,6 +144,10 @@ export class Store {
         viber TEXT NOT NULL DEFAULT '', showListingContacts INTEGER NOT NULL DEFAULT 0
           CHECK(showListingContacts IN (0,1))
       );
+      CREATE TABLE IF NOT EXISTS user_notification_preferences (
+        userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1))
+      );
       CREATE TABLE IF NOT EXISTS listing_conversations (
         id TEXT PRIMARY KEY, listingId TEXT NOT NULL REFERENCES listings(id),
         customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
@@ -162,15 +184,20 @@ export class Store {
       throw error;
     }
   }
+  subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string) => void) {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
+  }
   notify(userId: string, text: string, href: string) {
+    const notificationId = randomUUID();
     this.run(
       "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
-      randomUUID(),
-      userId,
-      text,
-      href,
-      now(),
+      notificationId, userId, text, href, now(),
     );
+    queueMicrotask(() => {
+      for (const listener of this.notificationListeners)
+        listener(userId, text, href, notificationId);
+    });
   }
   event(orderId: string, status: string, note: string) {
     this.run(
@@ -451,7 +478,7 @@ export function seedDemo(store: Store) {
       reviews,
     ] of listings)
       store.run(
-        "INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,tags,reviewCount,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         String(id),
         String(provider),
         String(title),

@@ -31,7 +31,7 @@
 | `GOOGLE_CLIENT_ID` | empty | Google OAuth 2.0 web client ID. |
 | `GOOGLE_CLIENT_SECRET` | empty | Server-only Google OAuth client secret. |
 | `GOOGLE_REDIRECT_URI` | empty | Exact registered callback URL; defaults to `APP_ORIGIN/api/auth/google/callback`. |
-| `RESEND_API_KEY` | empty | Optional Resend API key; enables passwordless email login when configured with the sender and code pepper. |
+| `RESEND_API_KEY` | empty | Optional Resend API key; enables passwordless email login and batched new-chat-message email notifications when configured with `EMAIL_FROM`. |
 | `EMAIL_FROM` | empty | Verified sender address used by Resend. |
 | `AUTH_CODE_PEPPER` | empty | Long random server-only secret used to hash one-time login codes. |
 | `REQUIRE_CHARTER` | `true` | Require users to accept the active rules version before using member features. |

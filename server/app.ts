@@ -52,11 +52,13 @@ import { registerConversationRoutes } from "./listing-conversations.js";
 import { linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
+import { expandServiceArea } from "../shared/service-area.js";
+import { markConversationActive } from "./conversation-presence.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -64,6 +66,11 @@ const category = z.enum(
   CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
 );
 const city = z.enum(CITIES);
+const serviceAreaType = z.enum(["selected", "coast", "country"]).default("selected");
+const serviceCities = z.preprocess((value) => {
+  if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
+  return value;
+}, z.array(city).max(CITIES.length).default([]));
 const cityList = z
   .string()
   .max(240)
@@ -106,6 +113,8 @@ const listingFields = z.object({
   description: text(20, 5000),
   category,
   city,
+  serviceAreaType,
+  serviceCities,
   unit: text(1, 40),
   telegram: telegramUsername.default(""),
   viber: viberNumber.default(""),
@@ -114,6 +123,7 @@ const listingUpdate = listingFields.extend({
   title: text(1, 120),
   description: text(1, 5000),
   price: z.number().min(0).max(1000000).nullable(),
+  negotiablePrice: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   photos: z.array(z.union([
     z.strictObject({ keep: z.string().min(1).max(300) }),
@@ -767,6 +777,23 @@ export function createApp(options: AppOptions = {}) {
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
       userId,
     );
+  app.get("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const preferences = store.get<{ emailMessages: number }>(
+      "SELECT emailMessages FROM user_notification_preferences WHERE userId=?",
+      req.user!.id,
+    );
+    res.json({ emailMessages: preferences?.emailMessages !== 0 });
+  });
+  app.patch("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ emailMessages: z.boolean() }).strict().parse(req.body);
+    store.run(
+      `INSERT INTO user_notification_preferences(userId,emailMessages) VALUES (?,?)
+       ON CONFLICT(userId) DO UPDATE SET emailMessages=excluded.emailMessages`,
+      req.user!.id,
+      Number(input.emailMessages),
+    );
+    res.json({ emailMessages: input.emailMessages });
+  });
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
@@ -1035,11 +1062,11 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.category);
     }
     if (input.cities?.length) {
-      where.push(`l.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(l.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("l.city=?");
-      params.push(input.city);
+      where.push("(l.city=? OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     const search = input.q?.trim();
     if (search) {
@@ -1049,6 +1076,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(search);
     }
     if (input.minPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -1056,6 +1084,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.minPrice);
     }
     if (input.maxPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -1076,9 +1105,9 @@ export function createApp(options: AppOptions = {}) {
     const relevance = titleSearch ? "catalog_match(l.title,?) DESC," : "";
     const ordering =
       input.sort === "price"
-        ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
+        ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
         : input.sort === "price_desc"
-          ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
+          ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
           : input.sort === "newest"
             ? "l.createdAt DESC,COALESCE((SELECT ls.messageId FROM listing_sources ls WHERE ls.listingId=l.id),0) DESC,l.id ASC"
             : input.sort === "rating"
@@ -1099,8 +1128,10 @@ export function createApp(options: AppOptions = {}) {
       )
       .map((l) => ({
         ...l,
+        serviceCities: JSON.parse(String((l as any).serviceCities ?? "[]")),
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
+        negotiablePrice: Boolean(l.negotiablePrice),
       }));
     return { items: attachListingSources(store, items), total };
   }
@@ -1150,7 +1181,9 @@ export function createApp(options: AppOptions = {}) {
           ...(publicContact && { publicContact }),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
+          serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
           providerVerified: Boolean(item.providerVerified),
+          negotiablePrice: Boolean(item.negotiablePrice),
           ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
@@ -1219,7 +1252,9 @@ export function createApp(options: AppOptions = {}) {
       .map((item) => ({
         ...item,
         tags: JSON.parse(String(item.tags)),
+        serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
         providerVerified: Boolean(item.providerVerified),
+        negotiablePrice: Boolean(item.negotiablePrice),
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
@@ -1263,10 +1298,25 @@ export function createApp(options: AppOptions = {}) {
   app.post(
     "/api/listings",
     requireUser,
-    (req: AuthRequest, res) => {
+    (req: AuthRequest, _res, next) => {
+      if (Number(req.get("content-length")) > maxListingPhotoBytes + 128 * 1024)
+        throw new HttpError(413, "Размер фотографии превышает 5 МБ.");
+      next();
+    },
+    receiveListingPhotos,
+    async (req: AuthRequest, res) => {
+      let body: unknown = req.body;
+      if (req.is("multipart/form-data")) {
+        try {
+          body = JSON.parse(req.body.data);
+        } catch {
+          throw new HttpError(400, "Некорректные данные объявления.");
+        }
+      }
       const input = listingFields
         .extend({
-          price: money,
+          price: money.nullable(),
+          negotiablePrice: z.boolean().default(false),
           image: z
             .enum([
               "repair",
@@ -1280,22 +1330,31 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
-        .parse(req.body);
+        .refine((value) => value.negotiablePrice || value.price !== null, {
+          message: "Укажите цену объявления или выберите договорную цену.",
+        })
+        .parse(body);
       const id = randomUUID();
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
+        throw new HttpError(413, "Общий размер фотографий превышает 5 МБ.");
       store.transaction(() => {
         store.run(
-          "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO listings (id,providerId,title,description,category,city,price,negotiablePrice,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
           id,
           req.user!.id,
           input.title,
           input.description,
           input.category,
-          input.city,
-          input.price,
+          expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
+          input.price ?? 0,
+          Number(input.negotiablePrice),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
         );
+        for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+          store.run("INSERT OR IGNORE INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -1305,6 +1364,23 @@ export function createApp(options: AppOptions = {}) {
           );
         }
       });
+      try {
+        if (files.length) {
+          await listingEditor.update(
+            id,
+            req.user!.id,
+            {
+              ...input,
+              revision: 0,
+              photos: files.map((_, upload) => ({ upload })),
+            },
+            files,
+          );
+        }
+      } catch (error) {
+        store.run("DELETE FROM listings WHERE id=?", id);
+        throw error;
+      }
       res.status(201).json({ id });
     },
   );
@@ -1327,7 +1403,9 @@ export function createApp(options: AppOptions = {}) {
           .map((l) => ({
             ...l,
             tags: JSON.parse(String(l.tags)),
+            serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
             providerVerified: Boolean(l.providerVerified),
+            negotiablePrice: Boolean(l.negotiablePrice),
           })),
       ),
     }),
@@ -1376,11 +1454,11 @@ export function createApp(options: AppOptions = {}) {
     if (!deliveryEnabled) where.push("r.kind='service'");
     const params: string[] = [];
     if (input.cities?.length) {
-      where.push(`r.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(r.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("r.city=?");
-      params.push(input.city);
+      where.push("(r.city=? OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     if (input.category && input.category !== "all") {
       where.push("r.category=?");
@@ -1394,12 +1472,11 @@ export function createApp(options: AppOptions = {}) {
       where.push("instr(casefold(r.title || ' ' || r.description),?)>0");
       params.push(input.q.toLocaleLowerCase("ru"));
     }
-    res.json({
-      items: store.all(
-        `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
-        ...params,
-      ),
-    });
+    const items = store.all<Record<string, unknown>>(
+      `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
+      ...params,
+    ).map((item) => ({ ...item, serviceCities: JSON.parse(String(item.serviceCities ?? "[]")) }));
+    res.json({ items });
   });
   app.post("/api/requests", requireUser, (req: AuthRequest, res) => {
     const input = z
@@ -1408,6 +1485,8 @@ export function createApp(options: AppOptions = {}) {
         description: text(15, 5000),
         category,
         city,
+        serviceAreaType,
+        serviceCities,
         budget: z.number().finite().min(0).max(1000000),
         kind: z.enum(["service", "delivery"]),
         productUrl: z.union([link, z.literal("")]).default(""),
@@ -1436,7 +1515,7 @@ export function createApp(options: AppOptions = {}) {
         input.title,
         input.description,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
+        expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
         input.budget,
         input.kind,
         input.productUrl,
@@ -1444,12 +1523,20 @@ export function createApp(options: AppOptions = {}) {
         "open",
         now(),
       );
+      for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+        store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
+      const requestedCities = expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]);
       const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
+        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id
+         WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%'
+         AND l.category=?
+         AND (l.city IN (${requestedCities.map(() => "?").join(",")})
+           OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${requestedCities.map(() => "?").join(",")}))
+           OR ?=?)
+         AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
-        input.city,
-        "Вся Черногория",
+        ...requestedCities,
+        ...requestedCities,
         input.kind,
         "delivery",
         req.user!.id,
@@ -1480,7 +1567,7 @@ export function createApp(options: AppOptions = {}) {
           ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
-    res.json({ item, offers });
+    res.json({ item: { ...item, serviceCities: JSON.parse(String((item as any).serviceCities ?? "[]")) }, offers });
   });
   app.post(
     "/api/requests/:id/offers",
@@ -1650,14 +1737,16 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
           ...l,
           tags: JSON.parse(l.tags),
+          serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
+          negotiablePrice: !!l.negotiablePrice,
         }))),
       incidents:
         u.role === "arbiter"
@@ -1769,6 +1858,8 @@ export function createApp(options: AppOptions = {}) {
         );
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,link.conversationId);
       }
+      const recipient = req.user!.id === order.customerId ? order.providerId : order.customerId;
+      store.notify(recipient, "Новое сообщение: " + order.title, link ? "/dashboard/messages/" + link.conversationId : "/orders/" + order.id);
     });
     res.status(201).json({ id });
   });
@@ -1912,6 +2003,50 @@ export function createApp(options: AppOptions = {}) {
       res.json({ ok: true });
     },
   );
+  app.get("/api/push/status", requireUser, (req: AuthRequest, res) => {
+    const subscribed = Boolean(
+      store.get(
+        "SELECT 1 AS active FROM push_subscriptions WHERE userId=? LIMIT 1",
+        req.user!.id,
+      ),
+    );
+    res.json({
+      publicKey: process.env.VAPID_PUBLIC_KEY || null,
+      subscribed,
+    });
+  });
+  app.post("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
+    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY)
+      throw new HttpError(503, "Push-уведомления пока не настроены на сервере.");
+    const input = z.object({
+      endpoint: z.string().url().refine((value) => { const host = new URL(value).hostname.toLowerCase(); return new URL(value).protocol === "https:" && (host === "fcm.googleapis.com" || host === "updates.push.services.mozilla.com" || host === "web.push.apple.com" || host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com")); }, "Неподдерживаемый Push endpoint."),
+      keys: z.object({ p256dh: z.string().min(40).max(200), auth: z.string().min(16).max(100) }),
+    }).parse(req.body);
+    store.run(
+      `INSERT INTO push_subscriptions (id,userId,endpoint,p256dh,auth,createdAt)
+       VALUES (?,?,?,?,?,?)
+       ON CONFLICT(endpoint) DO UPDATE SET userId=excluded.userId,p256dh=excluded.p256dh,auth=excluded.auth,createdAt=excluded.createdAt`,
+      randomUUID(), req.user!.id, input.endpoint, input.keys.p256dh, input.keys.auth, now(),
+    );
+    res.status(201).json({ ok: true });
+  });
+  app.delete("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ endpoint: z.string().url() }).parse(req.body);
+    store.run("DELETE FROM push_subscriptions WHERE userId=? AND endpoint=?", req.user!.id, input.endpoint);
+    res.json({ ok: true });
+  });
+  app.post("/api/conversations/:id/active", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ active: z.boolean() }).strict().parse(req.body);
+    const conversationId = String(req.params.id);
+    const participant = store.get<{ id: string }>(
+      "SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversationId=c.id WHERE c.id=? AND cp.userId=?",
+      conversationId,
+      req.user!.id,
+    );
+    if (!participant) throw new HttpError(404, "Диалог не найден.");
+    markConversationActive(req.user!.id, conversationId, input.active);
+    res.json({ ok: true });
+  });
   app.get("/api/notifications", requireUser, (req: AuthRequest, res) =>
     res.json({
       items: store.all(

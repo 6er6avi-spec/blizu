@@ -392,9 +392,19 @@ test("an arbiter can publish a listing prepared by the assistant", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Хочу разместить объявление" }));
   fireEvent.click(await screen.findByRole("button", { name: "Проверить и опубликовать" }));
   const form = await screen.findByRole("dialog");
-  for (const [key, value] of Object.entries(draft)) {
-    const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[name="${key}"]`);
-    assert.equal(field?.value, String(value));
+  for (const key of ["title", "description"]) {
+    const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
+  }
+  fireEvent.click(within(form).getByRole("button", { name: "Продолжить" }));
+  for (const key of ["category", "city"]) {
+    const field = form.querySelector<HTMLSelectElement | HTMLInputElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
+  }
+  fireEvent.click(within(form).getByRole("button", { name: "Продолжить" }));
+  for (const key of ["price", "unit"]) {
+    const field = form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
   }
   assert.equal(fixture.store.get("SELECT id FROM listings WHERE title=?", draft.title), undefined);
   fireEvent.click(within(form).getByRole("button", { name: "Опубликовать предложение", exact: true }));
@@ -1255,6 +1265,8 @@ test("an arbiter can open the listings tab and publish from the header", async (
       value: "Продаю настольную лампу, она исправна и готова к самовывозу.",
     },
   });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
   fireEvent.change(form.getByLabelText("Стоимость от, €"), {
     target: { value: "25" },
   });
@@ -1368,6 +1380,30 @@ test("signed-in users can return to their workspace from favorites", async () =>
   });
   fireEvent.click(back);
   await screen.findByRole("navigation", { name: "Личное пространство" });
+});
+
+test("the mobile home header shows unread messages and opens them", async () => {
+  const signedIn = await agent
+    .post("/api/auth/demo")
+    .send({ role: "provider" })
+    .expect(200);
+  fixture.store.notify(
+    signedIn.body.user.id,
+    "Новое сообщение: Ремонт",
+    "/dashboard/messages/pm-129",
+  );
+  const { container } = mount("/");
+  // The site header is hidden on the phone home page, so it needs its own bell.
+  const header = await waitFor(() => {
+    const element = container.querySelector<HTMLElement>(
+      ".mobile-discovery-brand .mobile-notifications",
+    );
+    assert.ok(element?.querySelector(".notification-badge"));
+    return element;
+  });
+  fireEvent.click(within(header).getByRole("button", { name: /^Уведомления \(\d+\)$/ }));
+  const message = await within(header).findByRole("link", { name: /Новое сообщение/ });
+  assert.equal(message.getAttribute("href"), "/dashboard/messages/pm-129");
 });
 
 test("private orders require sign-in and arbiter workspace exposes disputes", async () => {

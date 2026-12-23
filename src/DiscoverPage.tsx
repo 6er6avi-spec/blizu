@@ -1,5 +1,11 @@
 import { useUiText } from "./lib";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -44,6 +50,7 @@ import {
   catalogCities,
   categoryName,
   cityName,
+  serviceAreaName,
   orderHelpPath,
 } from "./market-copy";
 
@@ -114,8 +121,10 @@ function scrollResults() {
 export function DiscoverPage({
   create,
   meta,
+  notifications,
 }: {
   create: CreateAction;
+  notifications?: ReactNode;
   meta?: {
     demo: boolean;
     deliveryEnabled: boolean;
@@ -220,6 +229,9 @@ export function DiscoverPage({
         signal,
       }),
     placeholderData: keepPreviousData,
+    // Keep the public catalog fresh when another user publishes a listing.
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
   });
   const requests = useQuery({
     queryKey: ["discovery-requests", selectedCities],
@@ -664,6 +676,7 @@ export function DiscoverPage({
               <LanguagePicker />
               <ThemeToggle />
             </div>
+            {notifications}
           </div>
           <form
             className="discovery-search glass-panel"
@@ -1122,7 +1135,7 @@ export function DiscoverPage({
                 <Link key={item.id} to={`/requests/${item.id}`}>
                   <span>
                     <MapPin size={13} />
-                    {item.city}
+                    {serviceAreaName(item.serviceCities, item.city, language)}
                     <i>{tr("Открыта")}</i>
                   </span>
                   <h3>{item.title}</h3>

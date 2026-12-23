@@ -213,6 +213,14 @@
   .mobile-discovery-brand .brand :is(svg, .brand-dot) {
     color: #b9e0d1;
   }
+  .mobile-notifications {
+    display: flex;
+  }
+  .mobile-notifications > .notifications-button {
+    border: 0;
+    background: none;
+    color: #fffefa;
+  }
   .discover-hero .discover-intro::before,
   .discover-intro
     :is(

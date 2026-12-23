@@ -1,6 +1,19 @@
 import type { Language } from "./lib";
 
-const translated = `Перейти к содержимому|Skip to content|Pređi na sadržaj
+const translated = `
+Уведомления по электронной почте|Email notifications|Obavještenja putem e-pošte
+Загружаем настройки…|Loading settings…|Učitavanje podešavanja…
+Не удалось загрузить настройки уведомлений.|Could not load notification settings.|Nije moguće učitati podešavanja obavještenja.
+Настройки уведомлений сохранены.|Notification settings saved.|Podešavanja obavještenja su sačuvana.
+Письма о новых сообщениях|Emails about new messages|E-poruke o novim porukama
+Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.|Receive an email when someone messages you on Blizu. Emails are paused while you have this conversation open.|Primajte e-poruku kada vam neko pošalje poruku na Blizu. E-poruke se ne šalju dok je ovaj razgovor otvoren.
+Зона обслуживания|Service area|Područje pružanja usluga
+Выбрать города|Choose cities|Izaberite gradove
+Всё побережье|The entire coast|Cijela obala
+Услуга доступна по всей Черногории.|Service is available throughout Montenegro.|Usluga je dostupna širom Crne Gore.
+В зону автоматически включены города и населённые пункты побережья.|Coastal cities and towns are included automatically.|Primorski gradovi i naselja su automatski uključeni.
+Можно выбрать несколько городов.|You can select multiple cities.|Možete izabrati više gradova.
+Перейти к содержимому|Skip to content|Pređi na sadržaj
 Основная навигация|Main navigation|Glavna navigacija
 Заявки|Requests|Zahtjevi
 Избранное|Favorites|Omiljeno
@@ -127,6 +140,7 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Все заявки|All requests|Svi zahtjevi
 Открыта|Open|Otvoren
 По договорённости|Negotiable|Po dogovoru
+Договорная цена|Negotiable price|Cijena po dogovoru
 отклик|reply|ponuda
 отклика|replies|ponude
 откликов|replies|ponuda
@@ -772,7 +786,10 @@ Telegram подключён для переписок|Telegram connected for cha
 Создаём ссылку…|Creating link…|Kreiranje veze…
 Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.
 Не пропускайте сообщения покупателей|Don't miss messages from buyers|Ne propuštajte poruke kupaca
-Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.`;
+Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.
+Наличие, цену и детали уточните у автора в личных сообщениях.|Ask the author about availability, the price and details in private messages.|Dostupnost, cijenu i detalje provjerite kod autora u privatnim porukama.
+По какому объявлению|Which listing is this about|Na koji oglas se odnosi
+Написать|Message|Piši`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {
