@@ -316,7 +316,7 @@ export async function linkTelegramChatOnLogin(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: telegramUserId,
-        text: "Вы вошли в Blizu через Telegram.\n\nСюда будут приходить новые сообщения из ваших переписок. Чтобы ответить, используйте «Ответить» на сообщении. Список переписок: /chats.\n\nОтключить можно в профиле на сайте.",
+        text: "Telegram подключён к Blizu.\n\nСюда будут приходить новые сообщения из ваших переписок. Чтобы ответить, используйте «Ответить» на сообщении. Список переписок: /chats.\n\nОтключить можно в профиле на сайте.",
       }),
       signal: AbortSignal.timeout(5000),
     });
@@ -341,6 +341,20 @@ export async function linkTelegramChatOnLogin(
       userId, reason: error instanceof Error ? error.name : "unknown",
     });
   }
+}
+
+// People who registered through Telegram before chats were connected on login get the same
+// connection without signing in again. Called once when the server starts.
+export async function linkEarlierTelegramUsers(store: Store, botToken: string) {
+  if (!botToken) return;
+  const users = store.all<{ userId: string; providerUserId: string }>(
+    `SELECT i.userId,i.providerUserId FROM auth_identities i JOIN users u ON u.id=i.userId
+     WHERE i.provider='telegram' AND abs(julianday(i.createdAt)-julianday(u.createdAt))*86400<5
+       AND NOT EXISTS(SELECT 1 FROM telegram_chat_links l WHERE l.userId=i.userId AND l.revokedAt IS NULL)
+       AND NOT EXISTS(SELECT 1 FROM telegram_autolink_optouts o WHERE o.userId=i.userId)`,
+  );
+  for (const user of users)
+    await linkTelegramChatOnLogin(store, botToken, user.userId, user.providerUserId, "");
 }
 
 export async function sendTelegramConversationMessage(
@@ -379,8 +393,13 @@ export async function sendTelegramConversationMessage(
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
-      // 403: the user blocked the bot, so the profile must offer to connect Telegram again.
-      if (response.status === 403)
+      // The bot may not write to this user (blocked, or never allowed), so the profile must
+      // say that Telegram is not connected.
+      const reason = await response.json().then(
+        (body: { description?: string }) => body.description ?? "", () => "",
+      );
+      console.warn("Telegram refused a message", { userId: recipientUserId, messageId: internalMessageId, status: response.status, reason });
+      if (response.status === 403 || (response.status === 400 && /chat not found/i.test(reason)))
         store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
       store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
       return;

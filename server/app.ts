@@ -49,7 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
-import { linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData } from "./social-auth.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
@@ -1013,6 +1013,7 @@ export function createApp(options: AppOptions = {}) {
     botUsername: telegramBotUsername,
     webhookSecret: options.telegramWebhookSecret ?? "",
   });
+  void linkEarlierTelegramUsers(store, telegramBotToken);
 
   function findListings(query: unknown) {
     const input = z

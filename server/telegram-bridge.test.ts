@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { Store } from "./db.js";
-import { sendTelegramConversationMessage } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, sendTelegramConversationMessage } from "./telegram-bridge.js";
 
 test("Telegram bot chat can be linked only with a valid one-time private-chat token and revoked", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-"));
@@ -220,7 +220,10 @@ test("a chat is disconnected when the user has blocked the bot", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-blocked-"));
   const store = new Store(":memory:");
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false }), { status: 403 });
+  let refusal = { status: 403, description: "Forbidden: bot was blocked by the user" };
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ ok: false, description: refusal.description }), { status: refusal.status },
+  );
   createApp({
     store, demo: true, dataDir: dir, origin: "https://blizu.test",
     telegramBotToken: "test-bot-token",
@@ -243,6 +246,58 @@ test("a chat is disconnected when the user has blocked the bot", async () => {
       "internal-message-blocked",
     )?.status, "failed");
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE userId='demo-customer'"), undefined);
+
+    const relink = () => store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777003", "777003", "test_member", at, at,
+    );
+    relink();
+    refusal = { status: 400, description: "Bad Request: message text is empty" };
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-bad", "blocked-thread", "Проверка");
+    assert.ok(store.get("SELECT userId FROM telegram_chat_links WHERE userId='demo-customer'"), "other errors keep the chat");
+    refusal = { status: 400, description: "Bad Request: chat not found" };
+    await sendTelegramConversationMessage(store, "test-bot-token", "demo-customer", "internal-message-unseen", "blocked-thread", "Проверка");
+    assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE userId='demo-customer'"), undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("people who registered through Telegram earlier are connected without signing in again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-earlier-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  const greeted: string[] = [];
+  globalThis.fetch = async (_url, init) => {
+    const chatId = JSON.parse(String(init?.body)).chat_id;
+    greeted.push(chatId);
+    return new Response(JSON.stringify({ ok: chatId !== "102" }), { status: chatId === "102" ? 403 : 200 });
+  };
+  createApp({ store, demo: true, dataDir: dir, origin: "https://blizu.test" });
+  try {
+    const at = "2026-12-15T22:30:43.901Z";
+    const addUser = (id: string, chatId: string, registeredAt = at) => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id, id, id + "@example.test", "x", "Будва", "customer", "", 1, registeredAt,
+      );
+      store.run("INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)", chatId, id, at);
+    };
+    addUser("earlier", "101");
+    addUser("no-permission", "102");
+    addUser("switched-off", "103");
+    store.run("INSERT INTO telegram_autolink_optouts (userId,createdAt) VALUES ('switched-off',?)", at);
+    addUser("registered-by-email", "104", "2026-12-01T10:00:00.000Z");
+
+    await linkEarlierTelegramUsers(store, "test-bot-token");
+    await linkEarlierTelegramUsers(store, "");
+    assert.deepEqual(greeted.sort(), ["101", "102"]);
+    assert.deepEqual(
+      store.all<{ userId: string }>("SELECT userId FROM telegram_chat_links").map((row) => row.userId),
+      ["earlier"],
+    );
   } finally {
     globalThis.fetch = originalFetch;
     store.close();
