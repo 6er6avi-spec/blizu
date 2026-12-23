@@ -11,6 +11,7 @@ import { createHash, createHmac } from "node:crypto";
 import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
+import { attachConversationEmailNotifications } from "./email-notifications.js";
 import { chatStreamType, readJsonLines } from "../shared/assistant-stream.js";
 
 
@@ -1585,6 +1586,50 @@ test("service areas include listings and requests in every selected city", async
     assert.ok(budvaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
     assert.ok(!podgoricaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
   } finally {
+    f.cleanup();
+  }
+});
+
+
+test("conversation email notifications batch messages and require a verified real email", async () => {
+  const f = fixture();
+  const sent: Array<{ to: string; subject: string; text: string }> = [];
+  const detach = attachConversationEmailNotifications(
+    f.store,
+    async (to, subject, text) => { sent.push({ to, subject, text }); },
+    "https://test.blizu.club",
+    5,
+  );
+  try {
+    f.store.run(
+      "UPDATE users SET email=?,verified=1 WHERE id='demo-customer'",
+      "customer@example.test",
+    );
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const { id } = (
+      await buyer.post("/api/listings/l-repair/conversations")
+        .send({ text: "Первое сообщение" }).expect(201)
+    ).body;
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Первый ответ мастера" }).expect(201);
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Последний ответ мастера" }).expect(201);
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "customer@example.test");
+    assert.match(sent[0].subject, /Ремонт бытовой техники/);
+    assert.match(sent[0].text, /Последний ответ мастера/);
+    assert.match(sent[0].text, /https:\/\/test\.blizu\.club\/dashboard\/messages\//);
+    assert.doesNotMatch(sent[0].text, /Первый ответ мастера/);
+
+    f.store.run("UPDATE users SET verified=0 WHERE id='demo-customer'");
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Неподтверждённый адрес" }).expect(201);
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    assert.equal(sent.length, 1);
+  } finally {
+    detach();
     f.cleanup();
   }
 });
