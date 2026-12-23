@@ -1627,7 +1627,7 @@ test("conversation email notifications batch messages and require a verified rea
     await new Promise((resolve) => setTimeout(resolve, 35));
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "customer@example.test");
-    assert.match(sent[0].subject, /Ремонт бытовой техники/);
+    assert.match(sent[0].subject, /Кондиционер снова как новый/);
     assert.match(sent[0].text, /Последний ответ мастера/);
     assert.match(sent[0].text, /https:\/\/test\.blizu\.club\/dashboard\/messages\//);
     assert.doesNotMatch(sent[0].text, /Первый ответ мастера/);
