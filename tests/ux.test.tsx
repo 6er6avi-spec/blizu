@@ -1420,7 +1420,8 @@ test("the mobile home header shows unread messages and opens them", async () => 
     const element = container.querySelector<HTMLElement>(
       ".mobile-discovery-brand .mobile-notifications",
     );
-    assert.ok(element?.querySelector(".notification-badge"));
+    // Not assert.ok: on Node 22 each failed attempt rereads this whole file to word its message.
+    if (!element?.querySelector(".notification-badge")) throw new Error("no unread badge yet");
     return element;
   });
   fireEvent.click(within(header).getByRole("button", { name: /^Уведомления \(\d+\)$/ }));
