@@ -1,6 +1,12 @@
 import type { Language } from "./lib";
 
 const translated = `
+Уведомления по электронной почте|Email notifications|Obavještenja putem e-pošte
+Загружаем настройки…|Loading settings…|Učitavanje podešavanja…
+Не удалось загрузить настройки уведомлений.|Could not load notification settings.|Nije moguće učitati podešavanja obavještenja.
+Настройки уведомлений сохранены.|Notification settings saved.|Podešavanja obavještenja su sačuvana.
+Письма о новых сообщениях|Emails about new messages|E-poruke o novim porukama
+Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.|Receive an email when someone messages you on Blizu. Emails are paused while you have this conversation open.|Primajte e-poruku kada vam neko pošalje poruku na Blizu. E-poruke se ne šalju dok je ovaj razgovor otvoren.
 Зона обслуживания|Service area|Područje pružanja usluga
 Выбрать города|Choose cities|Izaberite gradove
 Всё побережье|The entire coast|Cijela obala
