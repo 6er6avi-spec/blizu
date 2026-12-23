@@ -13,13 +13,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Checks before deploy
+    uses: ./.github/workflows/ci.yml
+
+  # Runs only if every check above has passed.
   deploy:
     name: Deploy to test VPS
+    needs: verify
     environment: blizu-test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The server always takes the newest commit of Test. If Test has moved on, that
+      # commit has its own run, which deploys it once its own checks pass.
+      - name: Check that the tested commit is still the newest
+        id: head
+        env:
+          TESTED_SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          set -eu
+          newest="$(git ls-remote "$REPO_URL" refs/heads/Test | cut -f1)"
+          test -n "$newest"
+          if [ "$newest" = "$TESTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped: Test is already at $newest, tested $TESTED_SHA"
+          fi
+
       - name: Configure SSH
+        if: steps.head.outputs.current == 'true'
         env:
           BLIZU_TEST_SSH_KEY_B64: ${{ secrets.BLIZU_TEST_SSH_KEY_B64 }}
           BLIZU_TEST_KNOWN_HOSTS: ${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
@@ -33,6 +58,7 @@ jobs:
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Deploy approved Test branch
+        if: steps.head.outputs.current == 'true'
         env:
           BLIZU_TEST_HOST: ${{ secrets.BLIZU_TEST_HOST }}
           BLIZU_TEST_USER: ${{ secrets.BLIZU_TEST_USER }}

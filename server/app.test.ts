@@ -1644,11 +1644,14 @@ test("service areas include listings and requests in every selected city", async
 test("conversation email notifications batch messages and require a verified real email", async () => {
   const f = fixture();
   const sent: Array<{ to: string; subject: string; text: string }> = [];
+  // Two requests must fit into one batch even on a slow machine.
+  const batchMs = 250;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, batchMs * 2));
   const detach = attachConversationEmailNotifications(
     f.store,
     async (to, subject, text) => { sent.push({ to, subject, text }); },
     "https://test.blizu.club",
-    5,
+    batchMs,
   );
   try {
     f.store.run(
@@ -1665,7 +1668,7 @@ test("conversation email notifications batch messages and require a verified rea
       .send({ active: true }).expect(200);
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Сообщение при открытом чате" }).expect(201);
-    await new Promise((resolve) => setTimeout(resolve, 35));
+    await settle();
     assert.equal(sent.length, 0);
 
     await buyer.post(`/api/conversations/${id}/active`)
@@ -1674,7 +1677,7 @@ test("conversation email notifications batch messages and require a verified rea
       .send({ text: "Первый ответ мастера" }).expect(201);
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Последний ответ мастера" }).expect(201);
-    await new Promise((resolve) => setTimeout(resolve, 35));
+    await settle();
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "customer@example.test");
     assert.match(sent[0].subject, /Кондиционер снова как новый/);
@@ -1686,7 +1689,7 @@ test("conversation email notifications batch messages and require a verified rea
       .send({ emailMessages: false }).expect(200);
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Уведомления отключены" }).expect(201);
-    await new Promise((resolve) => setTimeout(resolve, 35));
+    await settle();
     assert.equal(sent.length, 1);
 
     await buyer.patch("/api/notification-preferences")
@@ -1694,7 +1697,7 @@ test("conversation email notifications batch messages and require a verified rea
     f.store.run("UPDATE users SET verified=0 WHERE id='demo-customer'");
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Неподтверждённый адрес" }).expect(201);
-    await new Promise((resolve) => setTimeout(resolve, 35));
+    await settle();
     assert.equal(sent.length, 1);
   } finally {
     detach();
