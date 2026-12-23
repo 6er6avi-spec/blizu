@@ -106,7 +106,8 @@ timer.unref();
 const shutdown = () => {
   clearInterval(timer);
   closeRealtime();
-  closeWebPush();\n  closeConversationEmails();
+  closeWebPush();
+  closeConversationEmails();
   server.close(() => {
     store.close();
     process.exit(0);
