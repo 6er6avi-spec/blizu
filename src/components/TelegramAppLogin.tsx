@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { api, json, useAuth, useUiText } from "../lib";
+import { Field, FormError, Loading } from "./ui";
+
+// iPadOS introduces itself as a Mac, so it is recognised by its touch screen.
+export function isPhoneOrTablet() {
+  return (
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function TelegramAppLogin({
+  url,
+  onOpen,
+  onSuccess,
+}: {
+  url: string;
+  onOpen: () => void;
+  onSuccess: () => void;
+}) {
+  const tr = useUiText();
+  const auth = useAuth();
+  const [opened, setOpened] = useState(false);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <div className="telegram-app-login">
+      <a
+        className="button secondary full"
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => {
+          setOpened(true);
+          onOpen();
+        }}
+      >
+        {tr("Войти через приложение Telegram")}
+      </a>
+      {opened && (
+        <form
+          className="form-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPending(true);
+            setError("");
+            try {
+              await auth.telegramAppLogin({ code });
+              onSuccess();
+            } catch (e) {
+              setError((e as Error).message);
+              setPending(false);
+            }
+          }}
+        >
+          <p role="status">
+            {tr("В боте нажмите «Начать», затем «Войти в Blizu». Если сайт откроется в другом браузере, а вы хотите войти здесь, введите код от бота.")}
+          </p>
+          <Field label={tr("Код от бота")}>
+            <input
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              minLength={6}
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="000000"
+            />
+          </Field>
+          <FormError message={error} />
+          <button className="button secondary full" disabled={pending || code.length !== 6}>
+            {pending ? tr("Проверяем…") : tr("Войти по коду")}
+          </button>
+        </form>
+      )}
+      <p className="telegram-app-login-fallback">
+        <strong>{tr("Нет Telegram на этом телефоне? Войдите по номеру.")}</strong>
+        <span>{tr("Кода не будет. Откройте Telegram и подтвердите вход.")}</span>
+      </p>
+    </div>
+  );
+}
+
+// Opened by the button in the bot's message. In the browser that started the login it signs in
+// at once. In any other browser it first asks, so that a link sent by someone else cannot
+// quietly open the sender's account here.
+export function TelegramLoginPage() {
+  const tr = useUiText();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const token = useLocation().hash.slice(1);
+  const started = useRef(false);
+  const [name, setName] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function finish() {
+    setPending(true);
+    try {
+      await auth.telegramAppLogin({ token });
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+      setPending(false);
+    }
+  }
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    api<{ name: string; sameBrowser: boolean }>("/auth/telegram/app/preview", {
+      method: "POST",
+      body: json({ token }),
+    })
+      .then((preview) => (preview.sameBrowser ? finish() : setName(preview.name)))
+      .catch((e) => setError((e as Error).message));
+  }, []);
+
+  if (!error && name === null) return <Loading />;
+  return (
+    <div className="page-shell telegram-login-page">
+      <h1>{tr("Вход через Telegram")}</h1>
+      {error ? (
+        <>
+          <FormError message={error} />
+          <Link className="button primary" to="/">
+            {tr("На главную")}
+          </Link>
+        </>
+      ) : (
+        <>
+          <p>{name ? tr("Вы входите в Blizu как {0}.", name) : tr("Вы входите в Blizu через Telegram.")}</p>
+          <button className="button primary" disabled={pending} onClick={finish}>
+            {pending ? tr("Подождите…") : tr("Войти")}
+            <ArrowRight size={17} />
+          </button>
+          <small>{tr("Если это не ваше имя, закройте страницу.")}</small>
+        </>
+      )}
+    </div>
+  );
+}

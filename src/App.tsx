@@ -59,6 +59,7 @@ import { ConversationsPage } from "./ConversationPages";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
 import { DiscoverPage } from "./DiscoverPage";
 import { CompareTray } from "./components/CompareTray";
+import { TelegramLoginPage } from "./components/TelegramAppLogin";
 import { useMarket } from "./market-state";
 import { BrandSpark } from "./components/BrandIllustration";
 import { OperatorPage } from "./OperatorPage";
@@ -629,6 +630,7 @@ export default function App() {
               <ListingPage authorize={authorize} report={reportAction} />
             }
           />
+          <Route path="/login/telegram" element={<TelegramLoginPage />} />
           <Route
             path="/dashboard"
             element={
