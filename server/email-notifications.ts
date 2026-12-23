@@ -1,4 +1,5 @@
 import type { Store } from "./db.js";
+import { isConversationActive } from "./conversation-presence.js";
 
 type EmailSender = (to: string, subject: string, text: string) => Promise<void>;
 
@@ -41,6 +42,13 @@ export function attachConversationEmailNotifications(
   const flush = async (userId: string, href: string) => {
     const match = /^\/dashboard\/messages\/([a-zA-Z0-9_-]+)$/.exec(href);
     if (!match) return;
+    const conversationId = match[1];
+    if (isConversationActive(userId, conversationId)) return;
+    const preferences = store.get<{ emailMessages: number }>(
+      "SELECT emailMessages FROM user_notification_preferences WHERE userId=?",
+      userId,
+    );
+    if (preferences?.emailMessages === 0) return;
     const data = store.get<ConversationEmail>(
       `SELECT recipient.email, recipient.name recipientName,
         author.name senderName, message.text messageText,
@@ -54,7 +62,7 @@ export function attachConversationEmailNotifications(
        LEFT JOIN orders ON conversation.kind='order' AND orders.id=conversation.contextId
        WHERE conversation.id=? AND message.authorId<>?
        ORDER BY message.createdAt DESC, message.id DESC LIMIT 1`,
-      userId, match[1], userId,
+      userId, conversationId, userId,
     );
     if (!data) return;
     const eligible = store.get<{ verified: number }>(
