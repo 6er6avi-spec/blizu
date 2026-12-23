@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { createResendLoginCodeSender } from "./email-auth.js";
+import { attachConversationEmailNotifications, createResendConversationEmailSender } from "./email-notifications.js";
 import { attachRealtimeNotifications } from "./realtime.js";
 import { attachWebPushNotifications } from "./web-push.js";
 
@@ -94,7 +95,7 @@ timer.unref();
 const shutdown = () => {
   clearInterval(timer);
   closeRealtime();
-  closeWebPush();
+  closeWebPush();\n  closeConversationEmails();
   server.close(() => {
     store.close();
     process.exit(0);
