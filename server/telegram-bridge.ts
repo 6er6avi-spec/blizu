@@ -290,17 +290,37 @@ export function registerTelegramBridge(
   });
 }
 
-// Telegram Login gives the user's numeric id, which is also the id of their private chat
-// with the bot. The login widget asks the user to allow messages from the bot, so after
-// a Telegram login we connect that chat for notifications, unless the user switched
-// Telegram off in the profile or the chat already belongs to another account.
-export function linkTelegramChatOnLogin(
+// A bot may only write to people who started it. "typing" is refused otherwise and
+// leaves no message in the chat.
+async function canMessageTelegramUser(botToken: string, telegramUserId: string) {
+  if (!botToken) return false;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendChatAction`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: telegramUserId, action: "typing" }),
+      signal: AbortSignal.timeout(2000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+// In a private chat the Telegram user id is also the chat id. After a Telegram login we
+// connect that chat for notifications if the bot may already write there, unless the user
+// switched Telegram off in the profile or the chat belongs to another account.
+// Otherwise the login still succeeds and the chat is connected from the profile.
+export async function linkTelegramChatOnLogin(
   store: Store,
+  botToken: string,
   userId: string,
   telegramUserId: string,
   username: string,
 ) {
   if (!/^\d{1,20}$/.test(telegramUserId)) return false;
+  if (store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", userId)) return false;
+  if (!(await canMessageTelegramUser(botToken, telegramUserId))) return false;
   return store.transaction(() => {
     if (store.get("SELECT userId FROM telegram_autolink_optouts WHERE userId=?", userId)) return false;
     if (store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", userId)) return false;

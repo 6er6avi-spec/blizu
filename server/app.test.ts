@@ -306,6 +306,11 @@ test("Telegram login creates a verified account and can link to an authenticated
     const hash = createHmac("sha256", secret).update(check).digest("hex");
     return { ...data, state, hash };
   }
+  const originalFetch = globalThis.fetch;
+  let botMayWrite = false;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: botMayWrite }), {
+    status: botMayWrite ? 200 : 403,
+  });
   try {
     const guest = request.agent(f.app);
     const prepared = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
@@ -322,7 +327,15 @@ test("Telegram login creates a verified account and can link to an authenticated
       )?.userId,
       me.body.user.id,
     );
-    // PM-129: the bot may message the user after a Telegram login, so the chat is connected.
+    // PM-129: the chat is connected on login only if the bot may write to the user.
+    assert.equal(
+      f.store.get("SELECT userId FROM telegram_chat_links WHERE chatId='123456789'"),
+      undefined,
+    );
+    botMayWrite = true;
+    const retry = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", new URL(retry.body.authUrl).searchParams.get("state")!)).expect(302);
     assert.equal(
       f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='123456789' AND revokedAt IS NULL")?.userId,
       me.body.user.id,
@@ -355,6 +368,7 @@ test("Telegram login creates a verified account and can link to an authenticated
       "demo-customer",
     );
   } finally {
+    globalThis.fetch = originalFetch;
     f.cleanup();
   }
 });

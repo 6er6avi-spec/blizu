@@ -562,11 +562,11 @@ export function createApp(options: AppOptions = {}) {
         pending.userId,
         now(),
       );
-      linkTelegramChatOnLogin(store, pending.userId, identity.id, identity.username);
+      await linkTelegramChatOnLogin(store, telegramBotToken, pending.userId, identity.id, identity.username);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     if (linked) {
-      linkTelegramChatOnLogin(store, linked.userId, identity.id, identity.username);
+      await linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
       startSession(res, linked.userId);
       return res.redirect(appOrigin);
     }
@@ -596,7 +596,7 @@ export function createApp(options: AppOptions = {}) {
         now(),
       );
     });
-    linkTelegramChatOnLogin(store, id, identity.id, identity.username);
+    await linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
     startSession(res, id);
     res.redirect(appOrigin);
   });
