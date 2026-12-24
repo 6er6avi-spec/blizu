@@ -25,3 +25,35 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+
+      - name: Audit dependencies and check available updates
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/npm-audit.json", "utf8"));
+            console.log("npm audit vulnerability counts:", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(`${item.severity}: ${name}; direct=${item.isDirect}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);
+            }
+          '
+          npm outdated --json > "$RUNNER_TEMP/npm-outdated.json" || true
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/npm-outdated.json", "utf8"));
+            for (const [name, item] of Object.entries(report)) {
+              console.log(`outdated: ${name}; current=${item.current}; wanted=${item.wanted}; latest=${item.latest}`);
+            }
+          '
+
+      - name: Upload dependency reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-reports
+          path: |
+            ${{ runner.temp }}/npm-audit.json
+            ${{ runner.temp }}/npm-outdated.json
+          if-no-files-found: ignore
+          retention-days: 14
