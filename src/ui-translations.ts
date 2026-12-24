@@ -782,7 +782,15 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 Войти по коду|Sign in with the code|Prijavite se kodom
 Проверяем…|Checking…|Provjera…
 Код от бота|Code from the bot|Kod od bota
-Нет Telegram на этом телефоне? Войдите по номеру.|No Telegram on this phone? Sign in with your number.|Nemate Telegram na ovom telefonu? Prijavite se brojem.
+Нет Telegram на этом телефоне?|No Telegram on this phone?|Nemate Telegram na ovom telefonu?
+Нет приложения Telegram?|No Telegram app?|Nemate aplikaciju Telegram?
+Войдите по номеру телефона.|Sign in with your phone number.|Prijavite se brojem telefona.
+Бот присылает новые сообщения в Telegram. Там же можно ответить.|The bot sends new messages to Telegram. You can reply there too.|Bot šalje nove poruke na Telegram. Tamo možete i odgovoriti.
+Откройте бота и нажмите «Начать», чтобы получать сообщения в Telegram.|Open the bot and press Start to get messages in Telegram.|Otvorite bota i pritisnite Start da biste primali poruke na Telegramu.
+QR-код для телефона|QR code for your phone|QR kod za telefon
+Скрыть QR-код|Hide QR code|Sakrij QR kod
+QR-код для входа в бота|QR code that opens the bot|QR kod koji otvara bota
+Наведите камеру телефона, и откроется бот Blizu.|Point your phone camera here to open the Blizu bot.|Usmjerite kameru telefona ovdje da otvorite Blizu bota.
 Кода не будет. Откройте Telegram и подтвердите вход.|There will be no code. Open Telegram and confirm the sign-in.|Kod neće stići. Otvorite Telegram i potvrdite prijavu.
 Вход через Telegram|Telegram sign-in|Prijava putem Telegrama
 Вы входите в Blizu как {0}.|You are signing in to Blizu as {0}.|Prijavljujete se na Blizu kao {0}.

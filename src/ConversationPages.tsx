@@ -11,6 +11,7 @@ import type {
 
 import { api, date, json, useAuth } from "./lib";
 import { Empty, ErrorState, Field, FormError, Loading } from "./components/ui";
+import { TelegramBotLink } from "./components/TelegramBotLink";
 import { WorkspaceFrame } from "./WorkspacePages";
 
 type UnifiedConversation = ListingConversation & {
@@ -62,6 +63,7 @@ function ConversationList({ userId }: { userId: string }) {
       <div className="workspace-heading">
         <h1>{tr("Сообщения")}</h1>
       </div>
+      <TelegramBotLink />
       {query.isPending ? (
         <Loading />
       ) : query.error ? (
@@ -211,6 +213,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
               <Send size={16} /> {tr("Отправить")}
             </button>
           </form>
+          <TelegramBotLink />
         </section>
       )}
     </>

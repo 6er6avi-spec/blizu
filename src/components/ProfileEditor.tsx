@@ -168,15 +168,19 @@ function LinkedAccounts() {
 }
 
 
-function useTelegramChatStatus() {
+// watch: the user is connecting on another device, so keep checking.
+export function useTelegramChatStatus({ watch = false } = {}) {
   return useQuery({
     queryKey: ["telegram-chat-link"],
-    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null }>("/messaging/telegram/status"),
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null; botUrl: string | null }>("/messaging/telegram/status"),
+    // The connection is made in Telegram, so check it when the user comes back.
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (watch && !query.state.data?.connected ? 3000 : false),
     retry: false,
   });
 }
 
-function useTelegramConnect() {
+export function useTelegramConnect() {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const connect = async () => {
@@ -187,6 +191,8 @@ function useTelegramConnect() {
         body: json({}),
       });
       window.location.assign(result.url);
+      // A phone opens the Telegram app and leaves this page as it is.
+      setTimeout(() => setPending(false), 3000);
     } catch (error) {
       toast((error as Error).message, "error");
       setPending(false);
@@ -228,19 +234,7 @@ function TelegramChatLink() {
   const client = useQueryClient();
   const [pendingAction, setPendingAction] = useState(false);
   const status = useTelegramChatStatus();
-  const connect = async () => {
-    setPendingAction(true);
-    try {
-      const result = await api<{ url: string; expiresInSeconds: number }>("/messaging/telegram/link", {
-        method: "POST",
-        body: json({}),
-      });
-      window.location.assign(result.url);
-    } catch (error) {
-      toast((error as Error).message, "error");
-      setPendingAction(false);
-    }
-  };
+  const { connect, pending } = useTelegramConnect();
   const disconnect = async () => {
     setPendingAction(true);
     try {
@@ -270,8 +264,8 @@ function TelegramChatLink() {
       ) : (
         <>
           <span>{tr("Не подключено: бот не присылает вам сообщения. Откройте бота и нажмите «Начать», чтобы получать сообщения Blizu в Telegram.")}</span>
-          <button type="button" className="button secondary" disabled={pendingAction} onClick={connect}>
-            <Send size={16} /> {pendingAction ? tr("Создаём ссылку…") : tr("Открыть бота")}
+          <button type="button" className="button secondary" disabled={pending} onClick={connect}>
+            <Send size={16} /> {pending ? tr("Создаём ссылку…") : tr("Открыть бота")}
           </button>
         </>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { api, json, useAuth, useUiText } from "../lib";
@@ -16,10 +16,15 @@ export function TelegramAppLogin({
   url,
   onOpen,
   onSuccess,
+  onNoApp,
+  children,
 }: {
   url: string;
   onOpen: () => void;
   onSuccess: () => void;
+  onNoApp: () => void;
+  // The login by phone number, once it was asked for.
+  children?: ReactNode;
 }) {
   const tr = useUiText();
   const auth = useAuth();
@@ -27,6 +32,24 @@ export function TelegramAppLogin({
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  // The bot's button opens the site in a new tab. Coming back to this one finds the login done.
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      auth.resume().then((signedIn) => {
+        if (signedIn && active) onSuccess();
+      }, () => {});
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [opened]);
   return (
     <div className="telegram-app-login">
       <a
@@ -79,10 +102,19 @@ export function TelegramAppLogin({
           </button>
         </form>
       )}
-      <p className="telegram-app-login-fallback">
-        <strong>{tr("Нет Telegram на этом телефоне? Войдите по номеру.")}</strong>
-        <span>{tr("Кода не будет. Откройте Telegram и подтвердите вход.")}</span>
-      </p>
+      {children ? (
+        <div className="telegram-app-login-fallback">
+          <p>
+            <strong>{tr("Войдите по номеру телефона.")}</strong>
+            <span>{tr("Кода не будет. Откройте Telegram и подтвердите вход.")}</span>
+          </p>
+          {children}
+        </div>
+      ) : (
+        <button type="button" className="telegram-app-login-no-app" onClick={onNoApp}>
+          {isPhoneOrTablet() ? tr("Нет Telegram на этом телефоне?") : tr("Нет приложения Telegram?")}
+        </button>
+      )}
     </div>
   );
 }

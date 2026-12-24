@@ -355,6 +355,8 @@ type AuthContextValue = {
   demoLogin: (role: string) => Promise<void>;
   emailCodeLogin: (email: string, code: string) => Promise<void>;
   telegramAppLogin: (proof: { token: string } | { code: string }) => Promise<void>;
+  // Picks up a login finished in another tab; false if there was none.
+  resume: () => Promise<boolean>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -369,11 +371,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
   };
-  const setAuth = async (path: string, body: unknown) => {
-    const result = await api<{ user: User }>(path, {
-      method: "POST",
-      body: json(body),
-    });
+  const setAuth = async (path: string, body: unknown) =>
+    adopt(await api<{ user: User }>(path, { method: "POST", body: json(body) }));
+  const adopt = async (result: { user: User }) => {
     await qc.cancelQueries();
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     qc.setQueryData(["me"], result);
@@ -388,6 +388,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         demoLogin: (role) => setAuth("/auth/demo", { role }),
         emailCodeLogin: (email, code) => setAuth("/auth/email/verify", { email, code }),
         telegramAppLogin: (proof) => setAuth("/auth/telegram/app/finish", proof),
+        resume: async () => {
+          const { user } = await api<{ user: User | null }>("/auth/me");
+          if (user) await adopt({ user });
+          return !!user;
+        },
         logout: async () => {
           await api("/auth/logout", { method: "POST" });
           await qc.cancelQueries();

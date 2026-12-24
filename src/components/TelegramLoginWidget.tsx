@@ -1,76 +1,102 @@
 import { useUiText, api, json } from "../lib";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FormError } from "./ui";
-import { TelegramAppLogin, isPhoneOrTablet } from "./TelegramAppLogin";
+import { TelegramAppLogin } from "./TelegramAppLogin";
 
 // The server keeps a login link for 10 minutes; an unused one is replaced a little earlier.
 const REFRESH_MS = 9 * 60_000;
+
+type Prepared = { authUrl: string; botUsername: string; appUrl: string | null };
+
+// Telegram's own button, which asks for a phone number.
+function NumberLogin({ botUsername, authUrl }: { botUsername: string; authUrl: string }) {
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    script.setAttribute("data-telegram-login", botUsername);
+    script.setAttribute("data-size", "large");
+    script.setAttribute("data-userpic", "false");
+    script.setAttribute("data-auth-url", authUrl);
+    // Lets the bot message the user about new Blizu messages.
+    script.setAttribute("data-request-access", "write");
+    container.current?.replaceChildren(script);
+    return () => script.remove();
+  }, [botUsername, authUrl]);
+  return (
+    <div className="telegram-login-widget">
+      <div ref={container} />
+    </div>
+  );
+}
 
 export function TelegramLoginWidget({
   botUsername,
   onSuccess,
 }: {
   botUsername: string;
-  // Set on the login form: phones then also get a login through the Telegram app.
+  // Set on the login form, where the login through the Telegram app comes first.
   onSuccess?: () => void;
 }) {
   const tr = useUiText();
-  const container = useRef<HTMLDivElement>(null);
+  const active = useRef(true);
   const appOpened = useRef(false);
-  const [appUrl, setAppUrl] = useState<string | null>(null);
+  const preparedAt = useRef(0);
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [byNumber, setByNumber] = useState(false);
   const [error, setError] = useState("");
-  const offerApp = !!onSuccess && isPhoneOrTablet();
-  useEffect(() => {
-    let active = true;
-    let script: HTMLScriptElement | null = null;
-    const prepare = () =>
-      api<{ authUrl: string; botUsername: string; appUrl: string | null }>("/auth/telegram/prepare", { method: "POST", body: json({}) })
+  const prepare = useCallback(
+    () =>
+      api<Prepared>("/auth/telegram/prepare", { method: "POST", body: json({}) })
         .then((result) => {
-          if (!active || !container.current) return;
+          if (!active.current) return;
+          preparedAt.current = Date.now();
           setError("");
-          setAppUrl(result.appUrl);
-          script = document.createElement("script");
-          script.async = true;
-          script.src = "https://telegram.org/js/telegram-widget.js?22";
-          script.setAttribute("data-telegram-login", botUsername || result.botUsername);
-          script.setAttribute("data-size", "large");
-          script.setAttribute("data-userpic", "false");
-          script.setAttribute("data-auth-url", result.authUrl);
-          // Lets the bot message the user about new Blizu messages.
-          script.setAttribute("data-request-access", "write");
-          container.current.replaceChildren(script);
+          setPrepared(result);
         })
         .catch((e) => {
-          if (active) setError((e as Error).message);
-        });
+          if (active.current) setError((e as Error).message);
+        }),
+    [],
+  );
+  useEffect(() => {
+    active.current = true;
     void prepare();
     // A new link also replaces the browser's login state, so not while the bot is being used.
-    const timer = offerApp
-      ? setInterval(() => {
-          if (!appOpened.current) void prepare();
-        }, REFRESH_MS)
-      : undefined;
+    const timer = setInterval(() => {
+      if (!appOpened.current) void prepare();
+    }, REFRESH_MS);
     return () => {
-      active = false;
+      active.current = false;
       clearInterval(timer);
-      script?.remove();
     };
-  }, [botUsername, offerApp]);
+  }, [prepare]);
+
+  const numberLogin = prepared && (
+    <NumberLogin botUsername={botUsername || prepared.botUsername} authUrl={prepared.authUrl} />
+  );
   return (
     <>
-      {offerApp && appUrl && (
+      {onSuccess && prepared?.appUrl ? (
         <TelegramAppLogin
-          url={appUrl}
+          url={prepared.appUrl}
           onOpen={() => {
             appOpened.current = true;
           }}
           onSuccess={onSuccess}
-        />
+          onNoApp={() => {
+            appOpened.current = false;
+            if (Date.now() - preparedAt.current > REFRESH_MS) void prepare();
+            setByNumber(true);
+          }}
+        >
+          {byNumber && numberLogin}
+        </TelegramAppLogin>
+      ) : (
+        numberLogin
       )}
-      <div className="telegram-login-widget">
-        <div ref={container} />
-        {error && <FormError message={tr(error)} />}
-      </div>
+      {error && <FormError message={tr(error)} />}
     </>
   );
 }
