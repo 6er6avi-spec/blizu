@@ -2,7 +2,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY tsconfig*.json vite.config.ts index.html ./
 COPY src ./src
 COPY public ./public
@@ -14,7 +14,7 @@ FROM node:22-bookworm-slim AS api
 ENV NODE_ENV=production PORT=3001 DATA_DIR=/app/data
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force \
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev \
     && mkdir -p /app/data && chown node:node /app/data
 COPY --from=build /app/dist-server ./dist-server
 USER node
