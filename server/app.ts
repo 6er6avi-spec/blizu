@@ -1059,7 +1059,7 @@ export function createApp(options: AppOptions = {}) {
     });
     res.json({ ok: true });
   });
-  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken);
+  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
   registerTelegramBridge(app, store, requireUser, {
     botToken: telegramBotToken,
     botUsername: telegramBotUsername,
