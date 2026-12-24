@@ -12,6 +12,7 @@ export class Store {
   // Records made inside an open transaction: written only if it is committed.
   private pendingLogs: LogRecord[] | null = null;
   private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string) => void>();
+  private refreshListeners = new Set<(userId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -206,11 +207,13 @@ export class Store {
     this.notificationListeners.add(listener);
     return () => this.notificationListeners.delete(listener);
   }
+  subscribeRefresh(listener: (userId: string) => void) {
+    this.refreshListeners.add(listener);
+    return () => this.refreshListeners.delete(listener);
+  }
   refresh(userId: string) {
-    const notificationId = randomUUID();
     queueMicrotask(() => {
-      for (const listener of this.notificationListeners)
-        listener(userId, "", "", notificationId);
+      for (const listener of this.refreshListeners) listener(userId);
     });
   }
   notify(userId: string, text: string, href: string) {
