@@ -35,19 +35,19 @@ The SSH deployment command remains `deploy`; the existing SSH forced-command ent
 
 ## Rollback
 
-After at least two successful SHA-tagged deployments, run on the VPS:
+Run on the VPS whenever a previous image version is recorded:
 
 ```bash
 sudo /usr/local/sbin/blizu-test-rollback
 ```
 
-The deploy script also attempts an automatic rollback if the new API fails its health check. It keeps the currently running image and the immediately previous SHA-tagged API/Web images. Cleanup matches only the two Blizu GHCR image repositories; it does not prune Docker globally, remove other projects' images, containers, volumes, or data.
+The deploy script also attempts an automatic rollback if the new API fails its health check. On the first image-based deploy it records the currently running local `blizu-api:latest` / `blizu-web:latest` images as the rollback target; later deploys retain the immediately previous SHA-tagged API/Web images. Cleanup matches only the two Blizu GHCR image repositories; it does not remove other projects' images, containers, volumes, or data.
 
 ## Safety notes
 
 - Do not run `docker system prune`, `docker image prune`, or global `docker builder prune` as part of this deployment.
 - Existing server-side BuildKit cache is not safely attributable to Blizu alone on a shared builder. It is intentionally left untouched; future deployments no longer create new server-side build cache.
-- The first SHA-tagged deployment may have no prior SHA image to roll back to because the old deployment used locally built tags.
+- The first image-based deployment can roll back to the old local `blizu-*:latest` images, provided those images are still present locally.
 
 ## Weekly server build-cache cleanup
 
