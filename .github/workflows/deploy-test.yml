@@ -54,6 +54,7 @@ jobs:
           cache-to: type=gha,scope=blizu-${{ matrix.target }},mode=max
 
   deploy:
+    if: vars.BLIZU_GHCR_DEPLOY_ENABLED == 'true'
     name: Deploy tested images to test VPS
     needs: [verify, publish]
     environment: blizu-test
