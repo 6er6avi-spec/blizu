@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Validate deployment shell scripts
+        run: bash -n deploy/*.sh
 
       - name: Audit dependencies and check available updates
         if: always()
