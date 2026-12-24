@@ -406,10 +406,6 @@ export function registerTelegramBridge(
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
-        store.log({
-          action: "telegram.skip", result: "skipped", level: "warn", userId: recipient, messageId, conversationId,
-          reason: "Входящее сообщение из Telegram будет продублировано в подключённый Telegram получателя",
-        });
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
         store.refresh(link.userId);
         void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
