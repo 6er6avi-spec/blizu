@@ -901,6 +901,8 @@ Push не отправлен|Push not sent|Push nije poslat
 ждём ответа|waiting for an answer|čekamo odgovor
 `;
 
+Выбрать файлы|Choose files|Izaberite datoteke
+Прикреплённое изображение|Attached image|Priložena slika
 const catalog = new Map(
   translated.split("\n").map((row) => {
     const [source, english, montenegrin] = row.split("|");
