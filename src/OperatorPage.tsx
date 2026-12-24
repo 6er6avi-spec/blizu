@@ -271,6 +271,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         <span>/</span>
         <span>{tr("Оператор")}</span>
       </div>
+      {tab === "logs" ? <h1 className="operator-logs-title">{tr("Логи")}</h1> : <>
       <div className="workspace-heading operator-heading">
         <div>
           <span className="section-kicker">{tr("КОМАНДА BLIZU")}</span>
@@ -340,6 +341,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           {tr("Не удалось обновить сводку:")} {summary.error.message}
         </p>
       )}
+      </>}
       <nav
         className="workspace-tabs operator-tabs"
         aria-label={tr("Разделы панели")}

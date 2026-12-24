@@ -77,3 +77,5 @@ export type LogEntry = {
   durationMs: number | null;
   details: LogDetails;
 };
+// Everything that happened because of one action: a sent message, a bot command, a login.
+export type LogChain = { traceId: string; steps: LogEntry[] };

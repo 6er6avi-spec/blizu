@@ -157,7 +157,8 @@ export class LogStore {
       if (!deleted.changes) break;
     }
   }
-  search(search: LogSearch) {
+  // Whose log and when: the part of a search that is the same for a list and for chains.
+  private scope(search: LogSearch) {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
     const add = (sql: string, ...values: SQLInputValue[]) => { where.push(sql); params.push(...values); };
@@ -172,6 +173,32 @@ export class LogStore {
       );
     if (search.from) add("at>=?", search.from);
     if (search.to) add("at<=?", search.to);
+    return { where, params, add };
+  }
+  // One item per chain. A chain fits if it has a step with the action and a step with the
+  // result, not necessarily the same one: "messages that have a problem".
+  chains(search: LogSearch) {
+    const { where, params } = this.scope(search);
+    const having: string[] = [];
+    const need = (sql: string, ...values: SQLInputValue[]) => { having.push(`SUM(${sql})>0`); params.push(...values); };
+    if (search.action) need("action=? OR substr(action,1,?)=?", search.action, search.action.length + 1, search.action + ".");
+    if (search.result) need("result=?", search.result);
+    if (search.level === "problem") need("level<>'info'");
+    else if (search.level) need("level=?", search.level);
+    // "+" keeps SQLite from reading the whole log in traceId order: first the period or the user.
+    const found = `SELECT traceId,MAX(id) last FROM log${where.length ? ` WHERE ${where.join(" AND ")}` : ""}
+      GROUP BY ${where.length ? "+" : ""}traceId${having.length ? ` HAVING ${having.join(" AND ")}` : ""}`;
+    const { total } = this.db.prepare(`SELECT COUNT(*) total FROM (${found})`).get(...params) as { total: number };
+    const items = this.db.prepare(`${found} ORDER BY last DESC LIMIT ? OFFSET ?`)
+      .all(...params, search.limit, search.offset)
+      .map(({ traceId }) => ({
+        traceId: String(traceId),
+        steps: this.search({ traceId: String(traceId), limit: 100, offset: 0 }).items,
+      }));
+    return { items, total };
+  }
+  search(search: LogSearch) {
+    const { where, params, add } = this.scope(search);
     if (search.action) add("(action=? OR substr(action,1,?)=?)", search.action, search.action.length + 1, search.action + ".");
     if (search.result) add("result=?", search.result);
     if (search.level === "problem") add("level<>'info'");

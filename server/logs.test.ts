@@ -157,6 +157,32 @@ test("the bot's silence is explained", async () => {
   }
 });
 
+test("the list has one row per event, and filters look at the whole event", async () => {
+  const f = await fixture(() => Response.json({ ok: false, description: "Forbidden: bot was blocked by the user" }, { status: 403 }));
+  try {
+    const customer = await f.login("customer");
+    const send = () => customer.post("/api/conversations/thread/messages").send({ text: SITE_TEXT }).expect(201);
+    await send();
+    f.connect("demo-provider", "7001");
+    await send();
+    const list = async (query: Record<string, string>) =>
+      await f.logs({ view: "chains", action: "message", ...query }) as unknown as { traceId: string; steps: LogEntry[] }[];
+    const all = await list({});
+    assert.equal(all.length, 2);
+    // The newest event is first, its steps are in order.
+    assert.equal(all[0].steps[0].action, "message.received");
+    assert.ok(all[0].steps.some((step) => step.reason.includes("bot was blocked")));
+    // "Message" and "failed" are different steps of one event.
+    assert.deepEqual((await list({ result: "failed" })).map((chain) => chain.traceId), [all[0].traceId]);
+    assert.deepEqual((await list({ level: "problem" })).map((chain) => chain.traceId), [all[0].traceId]);
+    assert.equal((await list({ q: "demo-provider" })).length, 2);
+    assert.equal((await list({ q: "nobody-here" })).length, 0);
+    assert.equal((await list({ to: "2020-01-01T00:00:00.000Z" })).length, 0);
+    assert.equal((await list({ pageSize: "1", page: "2" }))[0].traceId, all[1].traceId);
+    await customer.get("/api/operator/logs?view=chains").expect(403);
+  } finally { f.cleanup(); }
+});
+
 test("logs are only for operators", async () => {
   const f = await fixture();
   try {
