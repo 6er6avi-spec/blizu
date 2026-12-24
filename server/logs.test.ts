@@ -86,7 +86,7 @@ test("every step of a site message and of a bot message is found by a user's nam
     assert.ok(answer.durationMs !== null);
 
     await f.bot(7001, { text: "/chats" });
-    await f.bot(7001, { text: "/use 1" });
+    await f.bot(7001, { text: "/use_1" });
     await f.bot(7001, { text: BOT_TEXT });
     await f.bot(7001, { text: "/stop" });
     await f.bot(7001, { text: BOT_TEXT });
