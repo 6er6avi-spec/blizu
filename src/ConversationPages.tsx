@@ -147,7 +147,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: ["conversations"] });
     },
-  });;
+  });
   return (
     <>
       <Link to="/dashboard/messages" className="back-link">
@@ -203,7 +203,6 @@ function ThreadView({ id, user }: { id: string; user: User }) {
             <Field label={tr("Сообщение")}>
               <textarea
                 rows={2}
-                required
                 maxLength={2000}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
