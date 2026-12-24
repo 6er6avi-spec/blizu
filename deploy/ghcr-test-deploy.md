@@ -24,7 +24,7 @@ GHCR_USERNAME=YOUR_GITHUB_LOGIN
 GHCR_TOKEN=YOUR_READ_PACKAGES_TOKEN
 ```
 
-Install the deployment and rollback scripts after merging this change into `Test`:
+Before merging, install the deployment and rollback scripts on the VPS. Then add the repository Actions variable `BLIZU_GHCR_DEPLOY_ENABLED=true` in Settings → Secrets and variables → Actions → Variables. Until this variable is set, GitHub will build and publish images but will skip the VPS deployment.\n\nInstall the deployment and rollback scripts after merging this change into `Test`:
 
 ```bash
 sudo install -o root -g root -m 0755 /opt/blizu-test/deploy/blizu-test-deploy.sh /usr/local/sbin/blizu-test-deploy
