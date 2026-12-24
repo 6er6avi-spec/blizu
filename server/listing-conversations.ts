@@ -150,10 +150,10 @@ export function registerConversationRoutes(
       if(!text&&!image) throw new HttpError(400,"Напишите сообщение или прикрепите изображение.");
       let imageBuffer:Buffer|undefined;
       if(image){
-        if(!["image/jpeg","image/png","image/webp"].includes(image.mimetype))
+        if(!["image/jpeg","image/png","image/jpeg"].includes(image.mimetype))
           throw new HttpError(415,"Поддерживаются изображения JPG, PNG и WebP.");
-        imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().webp({quality:82}).toBuffer();
-        fileName=`${randomUUID()}.webp`;
+        imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().jpg({quality:82}).toBuffer();
+        fileName=`${randomUUID()}.jpg`;
         writeFileSync(resolve(conversationUploadDir,fileName),imageBuffer,{flag:"wx"});
       }
       try{
@@ -177,7 +177,7 @@ export function registerConversationRoutes(
             messageId,id,userId,text,at,messageId);
           if(fileName) store.run(
             "INSERT INTO conversation_message_attachments (messageId,fileName,mimeType,createdAt) VALUES (?,?,?,?)",
-            messageId,fileName,"image/webp",at,
+            messageId,fileName,"image/jpeg",at,
           );
           store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
           store.log({...about,action:"message.saved"});
@@ -202,7 +202,7 @@ export function registerConversationRoutes(
   });
   app.get("/api/conversations/:id/attachments/:fileName",requireUser,(req:AuthRequest,res)=>{
     const id=String(req.params.id),fileName=String(req.params.fileName);
-    if(!/^[0-9a-f-]{36}\.webp$/i.test(fileName)) throw new HttpError(404,"Изображение не найдено.");
+    if(!/^[0-9a-f-]{36}\.jpg$/i.test(fileName)) throw new HttpError(404,"Изображение не найдено.");
     const allowed=store.get<{id:string}>(
       "SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversationId=c.id WHERE c.id=? AND cp.userId=?",
       id,req.user!.id,
@@ -212,6 +212,6 @@ export function registerConversationRoutes(
       id,fileName,
     );
     if(!allowed||!attachment) throw new HttpError(404,"Изображение не найдено.");
-    res.set("Cache-Control","private, no-store").type("image/webp").sendFile(resolve(conversationUploadDir,fileName));
+    res.set("Cache-Control","private, no-store").type("image/jpeg").sendFile(resolve(conversationUploadDir,fileName));
   });;
 }
