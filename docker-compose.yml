@@ -2,11 +2,8 @@ name: blizu
 
 services:
   api:
-    image: ${BLIZU_IMAGE_PREFIX:-blizu}-api:${BLIZU_VERSION:-latest}
-    pull_policy: build
-    build:
-      context: .
-      target: api
+    image: ${BLIZU_IMAGE_PREFIX:-ghcr.io/6er6avi-spec/blizu}-api:${BLIZU_VERSION:?Set immutable image version}
+    pull_policy: always
     restart: unless-stopped
     init: true
     environment:
@@ -59,11 +56,8 @@ services:
         max-file: "3"
 
   web:
-    image: ${BLIZU_IMAGE_PREFIX:-blizu}-web:${BLIZU_VERSION:-latest}
-    pull_policy: build
-    build:
-      context: .
-      target: web
+    image: ${BLIZU_IMAGE_PREFIX:-ghcr.io/6er6avi-spec/blizu}-web:${BLIZU_VERSION:?Set immutable image version}
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       api:
