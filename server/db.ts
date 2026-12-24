@@ -206,6 +206,13 @@ export class Store {
     this.notificationListeners.add(listener);
     return () => this.notificationListeners.delete(listener);
   }
+  refresh(userId: string) {
+    const notificationId = randomUUID();
+    queueMicrotask(() => {
+      for (const listener of this.notificationListeners)
+        listener(userId, "", "", notificationId);
+    });
+  }
   notify(userId: string, text: string, href: string) {
     const notificationId = randomUUID();
     this.run(
