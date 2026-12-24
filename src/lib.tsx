@@ -1,3 +1,4 @@
+import { reportClientError } from "./client-log";
 import {
   createContext,
   useCallback,
@@ -31,6 +32,9 @@ export async function api<T = Record<string, unknown>>(
       },
     });
   } catch {
+    // Not a cancelled request: the page itself decided to stop that one.
+    if (!options.signal?.aborted)
+      reportClientError({ kind: "network", message: "Запрос не дошёл до сервера", place: `${options.method ?? "GET"} ${path.split("?")[0]}` });
     throw new Error(
       "Нет соединения с сервером. Проверьте подключение и попробуйте снова.",
     );
@@ -39,6 +43,7 @@ export async function api<T = Record<string, unknown>>(
   try {
     result = await response.json();
   } catch {
+    reportClientError({ kind: "response", message: `Вместо данных пришёл другой ответ, код ${response.status}`, place: `${options.method ?? "GET"} ${path.split("?")[0]}` });
     throw new Error(
       "Сервис временно недоступен. Попробуйте ещё раз чуть позже.",
     );

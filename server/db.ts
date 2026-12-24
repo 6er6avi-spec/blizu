@@ -1,16 +1,21 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
 import { migrateUnifiedConversations } from "./conversation-migration.js";
+import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
 
 export class Store {
   db: DatabaseSync;
+  logs: LogStore;
+  // Records made inside an open transaction: written only if it is committed.
+  private pendingLogs: LogRecord[] | null = null;
   private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    this.logs = new LogStore(path === ":memory:" ? path : resolve(dirname(path), "logs.sqlite"));
     this.db.exec(
       "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
     );
@@ -175,14 +180,27 @@ export class Store {
   }
   transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
+    const logs: LogRecord[] = (this.pendingLogs = []);
     try {
       const result = fn();
       this.db.exec("COMMIT");
+      this.pendingLogs = null;
+      for (const record of logs) this.logs.write(record);
       return result;
     } catch (error) {
+      this.pendingLogs = null;
       this.db.exec("ROLLBACK");
       throw error;
     }
+  }
+  log(input: LogInput) {
+    const record = toRecord(input);
+    if (this.pendingLogs) this.pendingLogs.push(record);
+    else this.logs.write(record);
+  }
+  logError(error: unknown, input: Partial<LogInput> = {}) {
+    const { reason, place } = describeError(error);
+    this.log({ action: "server.error", result: "failed", ...input, reason, details: { ...input.details, ...(place ? { place } : {}) } });
   }
   subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string) => void) {
     this.notificationListeners.add(listener);
@@ -210,6 +228,7 @@ export class Store {
     );
   }
   close() {
+    this.logs.close();
     this.db.close();
   }
 }

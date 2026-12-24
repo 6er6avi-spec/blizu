@@ -814,7 +814,75 @@ Telegram отключён от переписок Blizu.|Telegram disconnected f
 Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.
 Наличие, цену и детали уточните у автора в личных сообщениях.|Ask the author about availability, the price and details in private messages.|Dostupnost, cijenu i detalje provjerite kod autora u privatnim porukama.
 По какому объявлению|Which listing is this about|Na koji oglas se odnosi
-Написать|Message|Piši`;
+Написать|Message|Piši
+Логи|Logs|Logovi
+Все записи|All records|Svi zapisi
+Поиск по логам|Log search|Pretraga logova
+Пользователь или id|User or id|Korisnik ili id
+Имя, email, id пользователя, переписки, сообщения или номер цепочки|Name, email, user, conversation or message id, or chain number|Ime, email, id korisnika, prepiske, poruke ili broj lanca
+С какого времени|From|Od
+По какое время|To|Do
+Всё: {0}|All: {0}|Sve: {0}
+Любой результат|Any result|Bilo koji rezultat
+Важность|Severity|Važnost
+Предупреждения и ошибки|Warnings and errors|Upozorenja i greške
+Только ошибки|Errors only|Samo greške
+Назад к поиску|Back to search|Nazad na pretragu
+Цепочка {0}|Chain {0}|Lanac {0}
+Вся цепочка|Full chain|Cijeli lanac
+Записи хранятся 30 дней. Измените время или фильтры.|Records are kept for 30 days. Change the time or the filters.|Zapisi se čuvaju 30 dana. Promijenite vrijeme ili filtere.
+Время|Time|Vrijeme
+Из бота|From the bot|Iz bota
+С сайта|From the site|Sa sajta
+Telegram подключён|Telegram connected|Telegram povezan
+Telegram не подключён|Telegram not connected|Telegram nije povezan
+Код ответа: {0}|Response code: {0}|Kod odgovora: {0}
+{0} мс|{0} ms|{0} ms
+Открытых вкладок: {0}|Open tabs: {0}|Otvorenih kartica: {0}
+Пропущено: {0}|Skipped: {0}|Preskočeno: {0}
+Отправлено с опозданием, с: {0}|Sent late, s: {0}|Poslato sa zakašnjenjem, s: {0}
+Переписка: {0}|Conversation: {0}|Prepiska: {0}
+Сообщение: {0}|Message: {0}|Poruka: {0}
+Сообщение из переписки|Conversation message|Poruka iz prepiske
+Ответ бота|Bot reply|Odgovor bota
+Кнопка и код для входа|Sign-in button and code|Dugme i kod za prijavu
+Приветствие бота|Bot greeting|Pozdrav bota
+Код для входа|Sign-in code|Kod za prijavu
+Начато|Started|Započeto
+Успешно|Success|Uspješno
+Не отправлено|Not sent|Nije poslato
+Ошибка|Error|Greška
+Неизвестно|Unknown|Nepoznato
+Бот|Bot|Bot
+Вход|Sign-in|Prijava
+Письма|Emails|Emailovi
+Открытый сайт|Open site|Otvoren sajt
+Браузер|Browser|Pregledač
+Запросы|Requests|Zahtjevi
+Сервер|Server|Server
+Сообщение получено сервером|Message received by the server|Server je primio poruku
+Сообщение сохранено в переписку|Message saved to the conversation|Poruka sačuvana u prepisci
+Определён получатель|Recipient determined|Primalac određen
+Запрос в Telegram|Request to Telegram|Zahtjev Telegramu
+Ответ Telegram|Telegram response|Odgovor Telegrama
+В Telegram не отправлено|Not sent to Telegram|Nije poslato u Telegram
+Команда боту|Bot command|Komanda botu
+Подключение Telegram|Telegram connection|Povezivanje Telegrama
+Отключение Telegram|Telegram disconnection|Isključivanje Telegrama
+Вход на сайт|Site sign-in|Prijava na sajt
+Запрос на отправку письма|Email request|Zahtjev za slanje emaila
+Ответ почтового сервиса|Email service response|Odgovor email servisa
+Письмо не отправлено|Email not sent|Email nije poslat
+Запрос на отправку push|Push request|Zahtjev za slanje push obavještenja
+Ответ push-сервиса|Push service response|Odgovor push servisa
+Push не отправлен|Push not sent|Push nije poslat
+Обновление открытого сайта|Open site refresh|Osvježavanje otvorenog sajta
+Ошибка в браузере|Browser error|Greška u pregledaču
+Запрос к серверу|Server request|Zahtjev serveru
+Ошибка сервера|Server error|Greška servera
+Запуск сервера|Server start|Pokretanje servera
+Остановка сервера|Server stop|Zaustavljanje servera
+Часть записей пропущена|Some records were skipped|Dio zapisa je preskočen`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {

@@ -7,6 +7,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import type { Store } from "./db.js";
+import { conversationOf, isMessageNotification, type LogInput } from "./logs.js";
 
 type PushConfig = { publicKey: string; privateKey: string; subject: string };
 type SubscriptionRow = { id: string; endpoint: string; p256dh: string; auth: string };
@@ -86,7 +87,10 @@ function encryptPayload(subscription: SubscriptionRow, config: PushConfig, paylo
   ]);
 }
 
-async function sendOne(store: Store, subscription: SubscriptionRow, config: PushConfig, payload: Buffer) {
+type About = Pick<LogInput, "userId" | "conversationId">;
+async function sendOne(store: Store, subscription: SubscriptionRow, config: PushConfig, payload: Buffer, about: About) {
+  store.log({ ...about, action: "push.request", result: "started" });
+  const startedAt = performance.now();
   try {
     const body = encryptPayload(subscription, config, payload);
     const response = await fetch(subscription.endpoint, {
@@ -101,33 +105,41 @@ async function sendOne(store: Store, subscription: SubscriptionRow, config: Push
       body,
       signal: AbortSignal.timeout(10_000),
     });
-    if (response.status === 404 || response.status === 410) {
+    const gone = response.status === 404 || response.status === 410;
+    store.log({
+      ...about, action: "push.response", result: response.ok ? "ok" : "failed", durationMs: performance.now() - startedAt,
+      reason: gone ? "Подписка браузера больше не действует и удалена" : "", details: { status: response.status },
+    });
+    if (gone) {
       store.run("DELETE FROM push_subscriptions WHERE id=?", subscription.id);
-      return;
     }
-    if (!response.ok)
-      console.warn("Web Push provider returned", response.status);
   } catch (error) {
-    console.warn("Web Push delivery failed:", error instanceof Error ? error.message : "unknown error");
+    store.logError(error, { ...about, action: "push.response", durationMs: performance.now() - startedAt });
   }
 }
 
 export function attachWebPushNotifications(store: Store, config: PushConfig) {
   if (!config.publicKey || !config.privateKey) {
     console.log("Web Push is disabled: VAPID keys are not configured.");
-    return () => {};
+    return store.subscribeNotifications((userId, text, href) => {
+      if (isMessageNotification(text))
+        store.log({ action: "push.skip", result: "skipped", userId, conversationId: conversationOf(href), reason: "Push не настроен на сервере" });
+    });
   }
   const publicBytes = decode(config.publicKey);
   const privateBytes = decode(config.privateKey);
   if (publicBytes.length !== 65 || publicBytes[0] !== 4 || privateBytes.length !== 32)
     throw new Error("VAPID keys are invalid. Generate a P-256 key pair with scripts/generate-vapid-keys.mjs.");
   const unsubscribe = store.subscribeNotifications((userId, text, href, notificationId) => {
-    if (!text.startsWith("Новое сообщение:")) return;
+    if (!isMessageNotification(text)) return;
+    const about = { userId, conversationId: conversationOf(href) };
+    const skip = (reason: string) => store.log({ ...about, action: "push.skip", result: "skipped", reason });
+    if (!text.startsWith("Новое сообщение:")) return skip("Для сообщений, написанных через бота, push не отправляется");
     const subscriptions = store.all<SubscriptionRow>(
       "SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE userId=?",
       userId,
     );
-    if (!subscriptions.length) return;
+    if (!subscriptions.length) return skip("Пользователь не включил push-уведомления");
     const safeHref = href.startsWith("/") && !href.startsWith("//") ? href : "/";
     const payload = Buffer.from(JSON.stringify({
       title: "Новое сообщение в Blizu",
@@ -136,7 +148,7 @@ export function attachWebPushNotifications(store: Store, config: PushConfig) {
       tag: `blizu-${notificationId}`,
     }));
     for (const subscription of subscriptions)
-      void sendOne(store, subscription, config, payload);
+      void sendOne(store, subscription, config, payload, about);
   });
   return unsubscribe;
 }

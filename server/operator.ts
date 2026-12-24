@@ -393,6 +393,39 @@ export function registerOperatorRoutes(
     });
     res.json({ ok: true });
   });
+  router.get("/logs", (req, res) => {
+    const input = z.object({
+      q: z.string().trim().max(200).default(""),
+      trace: z.string().max(100).optional(),
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
+      action: z.string().max(40).optional(),
+      result: z.string().max(20).optional(),
+      level: z.string().max(20).optional(),
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(50),
+    }).parse(req.query);
+    const { q, trace, page, pageSize, ...filters } = input;
+    const userIds = q
+      ? store.all<{ id: string }>(
+          "SELECT id FROM users WHERE id=? OR instr(casefold(name || ' ' || email),?)>0",
+          q, q.toLocaleLowerCase("ru"),
+        ).map((user) => user.id)
+      : [];
+    const { items, total } = store.logs.search({
+      ...filters, text: q || undefined, userIds, traceId: trace, limit: pageSize, offset: (page - 1) * pageSize,
+    });
+    const names = new Map(
+      store.all<{ id: string; name: string }>(
+        "SELECT id,name FROM users WHERE id IN (SELECT value FROM json_each(?))",
+        JSON.stringify(items.map((item) => item.userId).filter(Boolean)),
+      ).map((user) => [user.id, user.name]),
+    );
+    res.json({
+      items: items.map((item) => ({ ...item, userName: names.get(item.userId ?? "") ?? null })),
+      total, page, pageSize,
+    });
+  });
   router.get("/audit", (req, res) => {
     const input = pageQuery.parse(req.query);
     const params: (string | number)[] = [];

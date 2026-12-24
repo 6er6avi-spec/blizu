@@ -107,7 +107,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
         .toBuffer();
     } catch (error) {
       if (error instanceof HttpError) throw error;
-      throw new HttpError(400, "Не удалось обработать фотографию. Выберите другой файл.");
+      throw new HttpError(400, "Не удалось обработать фотографию. Выберите другой файл.", error);
     }
     await writeFile(resolve(uploadDir, "listings", name), image, { flag: "wx" });
   }
