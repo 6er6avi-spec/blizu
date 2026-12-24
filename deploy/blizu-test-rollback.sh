@@ -10,22 +10,32 @@ cd "$APP"
 test -f .env.test
 test -r "$GHCR_ENV"
 test -s "$STATE_DIR/previous-version"
+test -s "$STATE_DIR/previous-image-prefix"
 # shellcheck disable=SC1090
 source "$GHCR_ENV"
 : "${GHCR_USERNAME:?Set GHCR_USERNAME in $GHCR_ENV}"
-: "${GHCR_TOKEN:?Set GHCR_TOKEN in $GHCR_ENV}"
 
 PREVIOUS_VERSION=$(cat "$STATE_DIR/previous-version")
+PREVIOUS_PREFIX=$(cat "$STATE_DIR/previous-image-prefix")
 CURRENT_VERSION=$(cat "$STATE_DIR/current-version" 2>/dev/null || true)
-[[ "$PREVIOUS_VERSION" =~ ^[0-9a-f]{40}$ ]]
+CURRENT_PREFIX=$(cat "$STATE_DIR/current-image-prefix" 2>/dev/null || true)
+[[ "$PREVIOUS_VERSION" =~ ^[A-Za-z0-9._-]+$ ]]
+case "$PREVIOUS_PREFIX" in
+  blizu|ghcr.io/6er6avi-spec/blizu) ;;
+  *) echo "ERROR: refusing unknown previous image prefix: $PREVIOUS_PREFIX"; exit 1 ;;
+esac
 
-export BLIZU_IMAGE_PREFIX=ghcr.io/6er6avi-spec/blizu
+export BLIZU_IMAGE_PREFIX="$PREVIOUS_PREFIX"
 export BLIZU_VERSION="$PREVIOUS_VERSION"
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
-unset GHCR_TOKEN
+
+if [ "$PREVIOUS_PREFIX" = "ghcr.io/6er6avi-spec/blizu" ]; then
+  : "${GHCR_TOKEN:?Set GHCR_TOKEN in $GHCR_ENV}"
+  printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+  unset GHCR_TOKEN
+  "${COMPOSE[@]}" pull api web
+fi
 
 "${COMPOSE[@]}" config -q
-"${COMPOSE[@]}" pull api web
 "${COMPOSE[@]}" up -d --no-build api web
 
 healthy=false
@@ -53,11 +63,15 @@ fi
 
 printf '%s\n' "$PREVIOUS_VERSION" > "$STATE_DIR/current-version.tmp"
 mv "$STATE_DIR/current-version.tmp" "$STATE_DIR/current-version"
-if [ -n "$CURRENT_VERSION" ]; then
+printf '%s\n' "$PREVIOUS_PREFIX" > "$STATE_DIR/current-image-prefix.tmp"
+mv "$STATE_DIR/current-image-prefix.tmp" "$STATE_DIR/current-image-prefix"
+if [ -n "$CURRENT_VERSION" ] && [ -n "$CURRENT_PREFIX" ]; then
   printf '%s\n' "$CURRENT_VERSION" > "$STATE_DIR/previous-version.tmp"
   mv "$STATE_DIR/previous-version.tmp" "$STATE_DIR/previous-version"
+  printf '%s\n' "$CURRENT_PREFIX" > "$STATE_DIR/previous-image-prefix.tmp"
+  mv "$STATE_DIR/previous-image-prefix.tmp" "$STATE_DIR/previous-image-prefix"
 fi
 
 docker logout ghcr.io >/dev/null 2>&1 || true
-echo "Rollback successful: $PREVIOUS_VERSION"
+echo "Rollback successful: $PREVIOUS_PREFIX:$PREVIOUS_VERSION"
 "${COMPOSE[@]}" ps
