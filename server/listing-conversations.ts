@@ -143,11 +143,12 @@ export function registerConversationRoutes(
   app.post("/api/conversations/:id/messages",requireUser,(req:AuthRequest,res,next)=>{
     receiveConversationImage(req,res,async (error)=>{
       if(error) return next(error);
+      let fileName:string|undefined;
+      try {
       const parsed=message.parse(req.body),text=parsed.text??"",id=String(req.params.id),userId=req.user!.id;
       const image=req.file;
       if(!text&&!image) throw new HttpError(400,"Напишите сообщение или прикрепите изображение.");
       let imageBuffer:Buffer|undefined;
-      let fileName:string|undefined;
       if(image){
         if(!["image/jpeg","image/png","image/webp"].includes(image.mimetype))
           throw new HttpError(415,"Поддерживаются изображения JPG, PNG и WebP.");
@@ -188,9 +189,14 @@ export function registerConversationRoutes(
             void sendTelegramConversationMessage(store,telegramBotToken,recipient,messageId,id,text);
         });
         res.status(201).json({ok:true});
-      }catch(error){
-        if(fileName) unlinkSync(resolve(conversationUploadDir,fileName));
+      } catch(error) {
         throw error;
+      }
+      } catch(failure) {
+        if(fileName) {
+          try { unlinkSync(resolve(conversationUploadDir,fileName)); } catch {}
+        }
+        next(failure);
       }
     });
   });
