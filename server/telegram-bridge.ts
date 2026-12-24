@@ -319,20 +319,20 @@ export function registerTelegramBridge(
             update.chatId, index + 1, chat.id, expiresAt,
           ));
           logCommand("/chats", "ok", `Переписок в списке: ${chats.length}`);
-          botReply = "Выберите переписку командой /use номер:\n\n" +
-            chats.map((chat, index) => `${index + 1}. ${chat.title} — ${chat.participantName}`).join("\n") +
-            "\n\nСписок действует 15 минут. Отправьте /use 1, /use 2 и т. д.";
+          botReply = "Выберите переписку отдельной командой:\n\n" +
+            chats.map((chat, index) => `/use_${index + 1} — ${chat.title} — ${chat.participantName}`).join("\n") +
+            "\n\nСписок действует 15 минут. Нажмите нужную команду.";
           return;
         }
 
-        const useMatch = /^\/use(?:@\w+)?\s+([1-9]\d?)$/i.exec(update.text);
+        const useMatch = /^\/use(?:_([1-9]\d?)|(?:@\w+)?\s+([1-9]\d?))$/i.exec(update.text);
         if (useMatch) {
           const choice = store.get<{ conversationId: string }>(
             "SELECT conversationId FROM telegram_conversation_choices WHERE chatId=? AND choiceNumber=? AND expiresAt>?",
-            update.chatId, Number(useMatch[1]), now(),
+            update.chatId, Number(useMatch[1] ?? useMatch[2]), now(),
           );
           if (!choice) {
-            logCommand(`/use ${useMatch[1]}`, "failed", "Номера нет в списке или список устарел");
+            logCommand(`/use_${useMatch[1] ?? useMatch[2]}`, "failed", "Номера нет в списке или список устарел");
             botReply = "Выбор не найден или список устарел. Отправьте /chats, чтобы обновить список.";
             return;
           }
@@ -346,7 +346,7 @@ export function registerTelegramBridge(
             "SELECT COALESCE(l.title,r.title,o.title,'Переписка') title FROM conversations c LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?",
             choice.conversationId,
           )?.title || "Переписка";
-          logCommand(`/use ${useMatch[1]}`, "ok", "Переписка выбрана", choice.conversationId);
+          logCommand(`/use_${useMatch[1] ?? useMatch[2]}`, "ok", "Переписка выбрана", choice.conversationId);
           botReply = `Выбрана переписка «${title}». Теперь обычные сообщения будут отправляться туда. Чтобы сменить чат, отправьте /chats. Чтобы отключить выбор, отправьте /stop.`;
           return;
         }
@@ -361,7 +361,7 @@ export function registerTelegramBridge(
         if (update.text.startsWith("/")) {
           const known = /^\/(use|start|help)(?![a-z0-9_])/i.exec(update.text);
           logCommand(known ? known[0].toLowerCase() : "неизвестная команда", "failed", "Команда не распознана, бот ответил подсказкой");
-          botReply = "Команды: /chats — список переписок, /use номер — выбрать переписку, /stop — отключить выбранную переписку.";
+          botReply = "Команды: /chats — список переписок, /use_1 — выбрать переписку из списка, /stop — отключить выбранную переписку.";
           return;
         }
 
@@ -407,9 +407,11 @@ export function registerTelegramBridge(
         logRecipient(store, recipient, conversationId, messageId);
         store.log({
           action: "telegram.skip", result: "skipped", level: "warn", userId: recipient, messageId, conversationId,
-          reason: "Сообщения, написанные через бота, получателю в Telegram пока не пересылаются (PM-75)",
+          reason: "Входящее сообщение из Telegram будет продублировано в подключённый Telegram получателя",
         });
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
+        store.notify(link.userId, "Ваше сообщение отправлено в Blizu", "/dashboard/messages/" + conversationId);
+        void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
         replyMessageId = messageId;
         replyConversationId = conversationId;
       });
