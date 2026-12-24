@@ -411,7 +411,7 @@ export function registerTelegramBridge(
           reason: "Входящее сообщение из Telegram будет продублировано в подключённый Telegram получателя",
         });
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
-        store.notify(link.userId, "Ваше сообщение отправлено в Blizu", "/dashboard/messages/" + conversationId);
+        store.refresh(link.userId);
         void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
         replyMessageId = messageId;
         replyConversationId = conversationId;
