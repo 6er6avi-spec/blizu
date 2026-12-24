@@ -13,7 +13,8 @@ import { isBlocked } from "./moderation.js";
 import { logRecipient, sendTelegramConversationMessage, sendTelegramConversationPhoto } from "./telegram-bridge.js";
 
 type Thread = ListingConversation & { customerId: string; providerId: string };
-const message = z.object({ text: z.string().trim().max(2000).optional() });
+const message = z.object({ text: z.string().trim().min(1).max(2000) });
+const conversationMessage = z.object({ text: z.string().trim().max(2000).optional() });
 const receiveConversationImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 2 } }).single("image");
 
 export function registerConversationRoutes(
@@ -145,14 +146,13 @@ export function registerConversationRoutes(
       if(error) return next(error);
       let fileName:string|undefined;
       try {
-      const parsed=message.parse(req.body),text=parsed.text??"",id=String(req.params.id),userId=req.user!.id;
+      const parsed=conversationMessage.parse(req.body),text=parsed.text??"",id=String(req.params.id),userId=req.user!.id;
       const image=req.file;
       if(!text&&!image) throw new HttpError(400,"Напишите сообщение или прикрепите изображение.");
-      let imageBuffer:Buffer|undefined;
       if(image){
         if(!["image/jpeg","image/png","image/webp"].includes(image.mimetype))
           throw new HttpError(415,"Поддерживаются изображения JPG, PNG и WebP.");
-        imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().jpg({quality:82}).toBuffer();
+        const imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().jpeg({quality:82}).toBuffer();
         fileName=`${randomUUID()}.jpg`;
         writeFileSync(resolve(conversationUploadDir,fileName),imageBuffer,{flag:"wx"});
       }
@@ -172,7 +172,7 @@ export function registerConversationRoutes(
           if(isBlocked(store,recipient)) throw new HttpError(409,"Участник диалога недоступен.");
           const at=now(),messageId=randomUUID();
           const about={userId,messageId,conversationId:id};
-          store.log({...about,action:"message.received",details:{source:"site",hasImage:!!image}});
+          store.log({...about,action:"message.received",details:{source:"site"}});
           store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
             messageId,id,userId,text,at,messageId);
           if(fileName) store.run(
