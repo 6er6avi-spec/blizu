@@ -91,14 +91,14 @@ test("every step of a site message and of a bot message is found by a user's nam
     await f.bot(7001, { text: "/stop" });
     await f.bot(7001, { text: BOT_TEXT });
     const commands = await f.logs({ q: "demo-provider", action: "bot.command" });
-    assert.deepEqual(commands.map((item) => item.details.command), ["/stop", "/use 1", "/chats"]);
+    assert.deepEqual(commands.map((item) => item.details.command), ["/stop", "/use_1", "/chats"]);
     const [notSaved, fromBot] = await f.logs({ q: "demo-provider", action: "message.saved" });
     assert.match(notSaved.reason, /не выбрана переписка/);
     const botChain = await f.logs({ trace: fromBot.traceId });
     assert.equal(botChain[0].details.source, "bot");
-    const skipped = botChain.find((item) => item.action === "telegram.skip")!;
-    assert.equal(skipped.userId, "demo-customer");
-    assert.match(skipped.reason, /через бота/);
+    const forwarded = botChain.find((item) => item.action === "telegram.response" && item.userId === "demo-customer");
+    assert.ok(forwarded, "the message is delivered to the recipient's connected Telegram");
+    assert.equal(forwarded.result, "ok");
     detach();
   } finally {
     f.cleanup();
