@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
@@ -436,6 +437,78 @@ export function registerTelegramBridge(
     }
     res.sendStatus(200);
   });
+}
+
+export async function sendTelegramConversationPhoto(
+  store: Store,
+  botToken: string,
+  recipientUserId: string,
+  internalMessageId: string,
+  conversationId: string,
+  filePath: string,
+  caption: string,
+) {
+  const about = { userId: recipientUserId, conversationId, messageId: internalMessageId };
+  const skip = (reason: string) => store.log({ ...about, action: "telegram.skip", result: "skipped", reason });
+  if (!botToken) return skip("На сервере не задан токен бота");
+  const link = store.get<{ chatId: string }>(
+    "SELECT chatId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
+    recipientUserId,
+  );
+  if (!link) return skip("У получателя не подключён Telegram");
+  const at = now();
+  const claim = store.run(
+    "INSERT OR IGNORE INTO telegram_outbound_deliveries (messageId,chatId,conversationId,status,createdAt,updatedAt) VALUES (?,?,?,'sending',?,?)",
+    internalMessageId, link.chatId, conversationId, at, at,
+  );
+  if (!claim.changes) return skip("Это сообщение уже отправлялось");
+  const startedAt = performance.now();
+  try {
+    const form = new FormData();
+    form.set("chat_id", link.chatId);
+    form.set("caption", (caption ? "Новое изображение в Blizu:\n" + caption : "Новое изображение в Blizu.").slice(0, 1024));
+    form.set("photo", new Blob([new Uint8Array(readFileSync(filePath))], { type: "image/webp" }), "image.webp");
+    store.log({ ...about, action: "telegram.request", result: "started", details: { purpose: "message_photo" } });
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+      method: "POST", body: form, signal: AbortSignal.timeout(10_000),
+    });
+    const answer = await response.json().catch(() => null) as
+      { ok?: boolean; description?: string; result?: { message_id?: number } } | null;
+    const outcome = !response.ok || answer?.ok === false ? "refused" : answer ? "ok" : "unknown";
+    store.log({
+      ...about, action: "telegram.response",
+      result: outcome === "refused" ? "failed" : outcome,
+      reason: answer?.description ?? "", durationMs: performance.now() - startedAt,
+      details: { purpose: "message_photo", status: response.status },
+    });
+    if (outcome === "ok" && Number.isSafeInteger(answer?.result?.message_id)) {
+      store.transaction(() => {
+        store.run(
+          "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
+          link.chatId, answer!.result!.message_id!, conversationId, now(),
+        );
+        store.run(
+          "UPDATE telegram_outbound_deliveries SET status='sent',telegramMessageId=?,updatedAt=? WHERE messageId=? AND status='sending'",
+          answer!.result!.message_id!, now(), internalMessageId,
+        );
+      });
+      return;
+    }
+    if (botMayNotWrite({ status: response.status, reason: answer?.description ?? "" })) {
+      store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
+      store.log({ ...about, action: "telegram.disconnect", level: "warn", reason: "Бот не может писать этому пользователю, поэтому Telegram отключён" });
+    }
+    store.run(
+      "UPDATE telegram_outbound_deliveries SET status=?,updatedAt=? WHERE messageId=? AND status='sending'",
+      outcome === "unknown" ? "unknown" : "failed", now(), internalMessageId,
+    );
+  } catch (error) {
+    store.logError(error, { ...about, action: "telegram.response", result: "unknown", durationMs: performance.now() - startedAt, details: { purpose: "message_photo" } });
+    store.run(
+      "UPDATE telegram_outbound_deliveries SET status='unknown',updatedAt=? WHERE messageId=? AND status='sending'",
+      now(), internalMessageId,
+    );
+  }
 }
 
 // Users being greeted right now, so that two logins at once do not send two greetings.
