@@ -467,7 +467,7 @@ export async function sendTelegramConversationPhoto(
     const form = new FormData();
     form.set("chat_id", link.chatId);
     form.set("caption", (caption ? "Новое изображение в Blizu:\n" + caption : "Новое изображение в Blizu.").slice(0, 1024));
-    form.set("photo", new Blob([new Uint8Array(readFileSync(filePath))], { type: "image/webp" }), "image.webp");
+    form.set("photo", new Blob([new Uint8Array(readFileSync(filePath))], { type: "image/jpeg" }), "image.jpg");
     store.log({ ...about, action: "telegram.request", result: "started", details: { purpose: "message_photo" } });
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
       method: "POST", body: form, signal: AbortSignal.timeout(10_000),
