@@ -12,7 +12,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
   const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-"));
   const store = new Store(":memory:");
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), {
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true, result: { message_id: 700 } }), {
     status: 200, headers: { "content-type": "application/json" },
   });
   const { app } = createApp({
@@ -54,6 +54,10 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       "tg-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at);
     store.run("INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
       "tg-thread", "demo-customer", at, "tg-thread", "demo-provider", at);
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-provider", "777002", "777002", "provider_member", at, at,
+    );
     store.run("INSERT INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
       "777001", 501, "tg-thread", at);
     await agent.post("/api/webhooks/telegram")
@@ -68,7 +72,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       .send({ update_id: 103, message: {
         chat: { id: 777001, type: "private" },
         from: { id: 777001, is_bot: false },
-        text: "/use 1",
+        text: "/use_1",
       } }).expect(200);
     await agent.post("/api/webhooks/telegram")
       .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
@@ -93,6 +97,17 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       "SELECT authorId,text FROM conversation_messages WHERE sourceId=?", "telegram-update:105");
     assert.equal(inbound?.authorId, "demo-customer");
     assert.equal(inbound?.text, "Ответ из Telegram");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(store.get<{ status: string }>(
+      "SELECT status FROM telegram_outbound_deliveries WHERE messageId=?", inbound ? "telegram-update:105" : ""), undefined);
+    assert.equal(store.get<{ status: string }>(
+      "SELECT status FROM telegram_outbound_deliveries WHERE messageId=(SELECT id FROM conversation_messages WHERE sourceId=?)",
+      "telegram-update:105",
+    )?.status, "sent");
+    assert.ok(store.get<{ id: string }>(
+      "SELECT id FROM notifications WHERE userId=? AND href=?",
+      "demo-customer", "/dashboard/messages/tg-thread",
+    ));
 
     // Telegram may retry the same update_id; it must not create a duplicate message.
     await agent.post("/api/webhooks/telegram")
