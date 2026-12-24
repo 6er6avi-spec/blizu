@@ -464,7 +464,7 @@ export async function sendTelegramConversationPhoto(
     form.set("chat_id", link.chatId);
     form.set("caption", (caption ? "Новое изображение в Blizu:\n" + caption : "Новое изображение в Blizu.").slice(0, 1024));
     form.set("photo", new Blob([new Uint8Array(readFileSync(filePath))], { type: "image/jpeg" }), "image.jpg");
-    store.log({ ...about, action: "telegram.request", result: "started", details: { purpose: "message_photo" } });
+    store.log({ ...about, action: "telegram.request", result: "started", details: { purpose: "message" } });
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
       method: "POST", body: form, signal: AbortSignal.timeout(10_000),
     });
@@ -475,7 +475,7 @@ export async function sendTelegramConversationPhoto(
       ...about, action: "telegram.response",
       result: outcome === "refused" ? "failed" : outcome,
       reason: answer?.description ?? "", durationMs: performance.now() - startedAt,
-      details: { purpose: "message_photo", status: response.status },
+      details: { purpose: "message", status: response.status },
     });
     if (outcome === "ok" && Number.isSafeInteger(answer?.result?.message_id)) {
       store.transaction(() => {
@@ -490,7 +490,7 @@ export async function sendTelegramConversationPhoto(
       });
       return;
     }
-    if (botMayNotWrite({ status: response.status, reason: answer?.description ?? "" })) {
+    if (botMayNotWrite({ outcome: "refused", status: response.status, reason: answer?.description ?? "" })) {
       store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
       store.log({ ...about, action: "telegram.disconnect", level: "warn", reason: "Бот не может писать этому пользователю, поэтому Telegram отключён" });
     }
@@ -499,7 +499,7 @@ export async function sendTelegramConversationPhoto(
       outcome === "unknown" ? "unknown" : "failed", now(), internalMessageId,
     );
   } catch (error) {
-    store.logError(error, { ...about, action: "telegram.response", result: "unknown", durationMs: performance.now() - startedAt, details: { purpose: "message_photo" } });
+    store.logError(error, { ...about, action: "telegram.response", result: "unknown", durationMs: performance.now() - startedAt, details: { purpose: "message" } });
     store.run(
       "UPDATE telegram_outbound_deliveries SET status='unknown',updatedAt=? WHERE messageId=? AND status='sending'",
       now(), internalMessageId,
