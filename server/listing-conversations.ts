@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import multer from "multer";
+import sharp from "sharp";
 import type { Express, NextFunction, Response } from "express";
 import { z } from "zod";
 import type { ListingConversation, ListingMessage } from "../shared/types.js";
@@ -6,10 +10,11 @@ import type { AuthRequest } from "./app.js";
 import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
-import { logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
+import { logRecipient, sendTelegramConversationMessage, sendTelegramConversationPhoto } from "./telegram-bridge.js";
 
 type Thread = ListingConversation & { customerId: string; providerId: string };
-const message = z.object({ text: z.string().trim().min(1).max(2000) });
+const message = z.object({ text: z.string().trim().max(2000).optional() });
+const receiveConversationImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 2 } }).single("image");
 
 export function registerConversationRoutes(
   app: Express,
@@ -17,7 +22,16 @@ export function registerConversationRoutes(
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
   publicListings: string,
   telegramBotToken = "",
+  uploadDir = "",
 ) {
+  const conversationUploadDir = resolve(uploadDir || process.env.DATA_DIR || ".", "conversations");
+  mkdirSync(conversationUploadDir, { recursive: true });
+  store.db.exec(`CREATE TABLE IF NOT EXISTS conversation_message_attachments (
+    messageId TEXT PRIMARY KEY REFERENCES conversation_messages(id) ON DELETE CASCADE,
+    fileName TEXT NOT NULL UNIQUE,
+    mimeType TEXT NOT NULL,
+    createdAt TEXT NOT NULL
+  )`);
   const getThread = (id: string, userId: string) => {
     const thread = store.get<Thread>(
       `SELECT c.id,c.kind,c.contextId,c.contextId listingId,c.customerId,c.providerId,c.updatedAt,
@@ -117,39 +131,81 @@ export function registerConversationRoutes(
       userId,userId,id,
     );
     if(!thread) throw new HttpError(404,"Диалог не найден.");
-    const messages=store.all<ListingMessage>(
-      `SELECT m.id,m.authorId,u.name authorName,m.text,m.createdAt
+    const messages=store.all<ListingMessage & { attachmentUrl?: string | null }>(
+      `SELECT m.id,m.authorId,u.name authorName,m.text,m.createdAt,
+        (SELECT '/api/conversations/' || m.conversationId || '/attachments/' || a.fileName
+         FROM conversation_message_attachments a WHERE a.messageId=m.id) attachmentUrl
        FROM conversation_messages m JOIN users u ON u.id=m.authorId
        WHERE m.conversationId=? ORDER BY m.createdAt,m.id LIMIT 150`,id,
     );
     res.json({thread,messages});
   });
-  app.post("/api/conversations/:id/messages",requireUser,(req:AuthRequest,res)=>{
-    const {text}=message.parse(req.body),id=String(req.params.id),userId=req.user!.id;
-    store.transaction(()=>{
-      const thread=store.get<{id:string;customerId:string;providerId:string;listingTitle:string}>(
-        `SELECT c.id,c.customerId,c.providerId,COALESCE(l.title,r.title,o.title,'Переписка') listingTitle
-         FROM conversations c JOIN conversation_participants cp
-          ON cp.conversationId=c.id AND cp.userId=?
-         LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId
-         LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId
-         LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?`,
-        userId,id,
-      );
-      if(!thread) throw new HttpError(404,"Диалог не найден.");
-      const recipient=thread.customerId===userId?thread.providerId:thread.customerId;
-      if(isBlocked(store,recipient)) throw new HttpError(409,"Участник диалога недоступен.");
-      const at=now(),messageId=randomUUID();
-      const about={userId,messageId,conversationId:id};
-      store.log({...about,action:"message.received",details:{source:"site"}});
-      store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
-        messageId,id,userId,text,at,messageId);
-      store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
-      store.log({...about,action:"message.saved"});
-      logRecipient(store,recipient,id,messageId);
-      store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);
-      void sendTelegramConversationMessage(store, telegramBotToken, recipient, messageId, id, text);
+  app.post("/api/conversations/:id/messages",requireUser,(req:AuthRequest,res,next)=>{
+    receiveConversationImage(req,res,async (error)=>{
+      if(error) return next(error);
+      const parsed=message.parse(req.body),text=parsed.text??"",id=String(req.params.id),userId=req.user!.id;
+      const image=req.file;
+      if(!text&&!image) throw new HttpError(400,"Напишите сообщение или прикрепите изображение.");
+      let imageBuffer:Buffer|undefined;
+      let fileName:string|undefined;
+      if(image){
+        if(!["image/jpeg","image/png","image/webp"].includes(image.mimetype))
+          throw new HttpError(415,"Поддерживаются изображения JPG, PNG и WebP.");
+        imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().webp({quality:82}).toBuffer();
+        fileName=`${randomUUID()}.webp`;
+        writeFileSync(resolve(conversationUploadDir,fileName),imageBuffer,{flag:"wx"});
+      }
+      try{
+        store.transaction(()=>{
+          const thread=store.get<{id:string;customerId:string;providerId:string;listingTitle:string}>(
+            `SELECT c.id,c.customerId,c.providerId,COALESCE(l.title,r.title,o.title,'Переписка') listingTitle
+             FROM conversations c JOIN conversation_participants cp
+              ON cp.conversationId=c.id AND cp.userId=?
+             LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId
+             LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId
+             LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?`,
+            userId,id,
+          );
+          if(!thread) throw new HttpError(404,"Диалог не найден.");
+          const recipient=thread.customerId===userId?thread.providerId:thread.customerId;
+          if(isBlocked(store,recipient)) throw new HttpError(409,"Участник диалога недоступен.");
+          const at=now(),messageId=randomUUID();
+          const about={userId,messageId,conversationId:id};
+          store.log({...about,action:"message.received",details:{source:"site",hasImage:!!image}});
+          store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
+            messageId,id,userId,text,at,messageId);
+          if(fileName) store.run(
+            "INSERT INTO conversation_message_attachments (messageId,fileName,mimeType,createdAt) VALUES (?,?,?,?)",
+            messageId,fileName,"image/webp",at,
+          );
+          store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
+          store.log({...about,action:"message.saved"});
+          logRecipient(store,recipient,id,messageId);
+          store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);
+          if(fileName)
+            void sendTelegramConversationPhoto(store,telegramBotToken,recipient,messageId,id,resolve(conversationUploadDir,fileName),text);
+          else
+            void sendTelegramConversationMessage(store,telegramBotToken,recipient,messageId,id,text);
+        });
+        res.status(201).json({ok:true});
+      }catch(error){
+        if(fileName) unlinkSync(resolve(conversationUploadDir,fileName));
+        throw error;
+      }
     });
-    res.status(201).json({ok:true});
   });
+  app.get("/api/conversations/:id/attachments/:fileName",requireUser,(req:AuthRequest,res)=>{
+    const id=String(req.params.id),fileName=String(req.params.fileName);
+    if(!/^[0-9a-f-]{36}\.webp$/i.test(fileName)) throw new HttpError(404,"Изображение не найдено.");
+    const allowed=store.get<{id:string}>(
+      "SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversationId=c.id WHERE c.id=? AND cp.userId=?",
+      id,req.user!.id,
+    );
+    const attachment=store.get<{fileName:string}>(
+      "SELECT a.fileName FROM conversation_message_attachments a JOIN conversation_messages m ON m.id=a.messageId WHERE m.conversationId=? AND a.fileName=?",
+      id,fileName,
+    );
+    if(!allowed||!attachment) throw new HttpError(404,"Изображение не найдено.");
+    res.set("Cache-Control","private, no-store").type("image/webp").sendFile(resolve(conversationUploadDir,fileName));
+  });;
 }
