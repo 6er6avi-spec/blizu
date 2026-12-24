@@ -23,7 +23,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
     telegramWebhookSecret: "test-webhook-secret",
   });
   const refreshedUsers: string[] = [];
-  const unsubscribeRefresh = store.subscribeNotifications((userId) => refreshedUsers.push(userId));
+  const unsubscribeRefresh = store.subscribeRefresh((userId) => refreshedUsers.push(userId));
   try {
     const agent = request.agent(app);
     await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
