@@ -88,7 +88,7 @@ rollback() {
   if [ "$image_prefix" = "ghcr.io/6er6avi-spec/blizu" ]; then
     "${COMPOSE[@]}" pull api web
   fi
-  "${COMPOSE[@]}" up -d --no-build api web
+  "${COMPOSE[@]}" up -d --no-build --pull never api web
   wait_for_api
 }
 
@@ -118,7 +118,7 @@ if ! "${COMPOSE[@]}" pull api web; then
 fi
 
 echo "Starting Blizu Test from prebuilt images..."
-if ! "${COMPOSE[@]}" up -d --no-build api web || ! wait_for_api; then
+if ! "${COMPOSE[@]}" up -d --no-build --pull never api web || ! wait_for_api; then
   echo "ERROR: new API did not become healthy."
   if [ -n "$PREVIOUS_VERSION" ]; then
     if rollback "$PREVIOUS_VERSION" "$PREVIOUS_IMAGE_PREFIX"; then
