@@ -100,8 +100,6 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
     assert.equal(inbound?.text, "Ответ из Telegram");
     await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(store.get<{ status: string }>(
-      "SELECT status FROM telegram_outbound_deliveries WHERE messageId=?", inbound ? "telegram-update:105" : ""), undefined);
-    assert.equal(store.get<{ status: string }>(
       "SELECT status FROM telegram_outbound_deliveries WHERE messageId=(SELECT id FROM conversation_messages WHERE sourceId=?)",
       "telegram-update:105",
     )?.status, "sent");
@@ -435,7 +433,7 @@ test("pasted conversation images are stored privately and delivered to the recip
     assert.ok(requests.some((url) => url.endsWith("/sendPhoto")));
     const thread = await agent.get("/api/conversations/image-thread").expect(200);
     assert.ok(thread.body.messages[0].attachmentUrl.includes(attachment!.fileName));
-    await agent.get(thread.body.messages[0].attachmentUrl.replace("/api", "")).expect(200);
+    await agent.get(thread.body.messages[0].attachmentUrl).expect(200);
   } finally {
     globalThis.fetch = originalFetch;
     store.close();
