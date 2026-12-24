@@ -92,7 +92,7 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
     });
   };
   server.on("upgrade", onUpgrade);
-  const unsubscribe = store.subscribeNotifications((userId) => {
+  const refreshUser = (userId: string) => {
     const clients = sockets.get(userId);
     if (!clients?.size) {
       store.log({ action: "site.refresh", result: "skipped", userId, reason: "У пользователя не открыт сайт" });
@@ -112,9 +112,12 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
       }
     }
     store.log({ action: "site.refresh", result: tabs ? "ok" : "skipped", userId, details: { tabs } });
-  });
+  };
+  const unsubscribe = store.subscribeNotifications((userId) => refreshUser(userId));
+  const unsubscribeRefresh = store.subscribeRefresh(refreshUser);
   return () => {
     unsubscribe();
+    unsubscribeRefresh();
     server.off("upgrade", onUpgrade);
     for (const clients of sockets.values())
       for (const client of clients) client.close();
