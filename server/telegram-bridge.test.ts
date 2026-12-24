@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
+import sharp from "sharp";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -370,6 +371,71 @@ test("PM-81: people connected before the bot greeted anyone get one greeting", a
     await linkTelegramChatOnLogin(store, "test-bot-token", "telegram-down", "203", "");
     await linkEarlierTelegramUsers(store, "test-bot-token");
     assert.deepEqual(greeted, ["203"], "only the one that has not got its greeting yet");
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("pasted conversation images are stored privately and delivered to the recipient Telegram chat", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-conversation-image-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = async (input) => {
+    requests.push(String(input));
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 812 } }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const { app } = createApp({
+    store, demo: true, dataDir: dir, origin: "https://blizu.test",
+    telegramBotToken: "test-bot-token",
+    telegramBotUsername: "RyadomMonBot",
+    telegramWebhookSecret: "test-webhook-secret",
+  });
+  try {
+    const agent = request.agent(app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-provider", "777812", "777812", "provider_member", at, at,
+    );
+    store.run(
+      "INSERT INTO conversations (id,kind,contextId,customerId,providerId,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)",
+      "image-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at,
+    );
+    store.run("INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+      "image-thread", "demo-customer", at, "image-thread", "demo-provider", at);
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#ffffff" },
+    }).png().toBuffer();
+    await agent.post("/api/conversations/image-thread/messages")
+      .field("text", "Скриншот")
+      .attach("image", png, { filename: "screenshot.png", contentType: "image/png" })
+      .expect(201);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const message = store.get<{ id: string; text: string }>(
+      "SELECT id,text FROM conversation_messages WHERE conversationId=?",
+      "image-thread",
+    );
+    assert.equal(message?.text, "Скриншот");
+    const attachment = store.get<{ fileName: string }>(
+      "SELECT fileName FROM conversation_message_attachments WHERE messageId=?",
+      message!.id,
+    );
+    assert.ok(attachment?.fileName.endsWith(".webp"));
+    assert.equal(store.get<{ status: string; telegramMessageId: number }>(
+      "SELECT status,telegramMessageId FROM telegram_outbound_deliveries WHERE messageId=?",
+      message!.id,
+    )?.status, "sent");
+    assert.ok(requests.some((url) => url.endsWith("/sendPhoto")));
+    const thread = await agent.get("/api/conversations/image-thread").expect(200);
+    assert.ok(thread.body.messages[0].attachmentUrl.includes(attachment!.fileName));
+    await agent.get(thread.body.messages[0].attachmentUrl.replace("/api", "")).expect(200);
   } finally {
     globalThis.fetch = originalFetch;
     store.close();
