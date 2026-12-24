@@ -22,6 +22,8 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
     telegramBotUsername: "RyadomMonBot",
     telegramWebhookSecret: "test-webhook-secret",
   });
+  const refreshedUsers: string[] = [];
+  const unsubscribeRefresh = store.subscribeNotifications((userId) => refreshedUsers.push(userId));
   try {
     const agent = request.agent(app);
     await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
@@ -103,10 +105,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       "SELECT status FROM telegram_outbound_deliveries WHERE messageId=(SELECT id FROM conversation_messages WHERE sourceId=?)",
       "telegram-update:105",
     )?.status, "sent");
-    assert.ok(store.get<{ id: string }>(
-      "SELECT id FROM notifications WHERE userId=? AND href=?",
-      "demo-customer", "/dashboard/messages/tg-thread",
-    ));
+    assert.ok(refreshedUsers.includes("demo-customer"), "the sender receives a realtime refresh");
 
     // Telegram may retry the same update_id; it must not create a duplicate message.
     await agent.post("/api/webhooks/telegram")
@@ -129,6 +128,7 @@ test("Telegram bot chat can be linked only with a valid one-time private-chat to
       .send(update).expect(200);
     assert.equal(store.get("SELECT userId FROM telegram_chat_links WHERE chatId='777001'"), undefined);
   } finally {
+    unsubscribeRefresh();
     globalThis.fetch = originalFetch;
     store.close();
     rmSync(dir, { recursive: true, force: true });
