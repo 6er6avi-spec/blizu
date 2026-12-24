@@ -4,6 +4,7 @@ import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
 import { now } from "./db.js";
 import { HttpError } from "./errors.js";
+import { newTraceId, withTrace, type LogInput } from "./logs.js";
 import {
   parseTelegramPrivateTextUpdate,
   parseTelegramStartToken,
@@ -18,40 +19,64 @@ import {
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-async function sendTelegramText(botToken: string, chatId: string, text: string) {
-  if (!botToken) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text }),
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    // Telegram delivery is best-effort; the Blizu conversation remains authoritative.
-  }
-}
+type TelegramSend = Pick<LogInput, "userId" | "conversationId" | "messageId"> & {
+  purpose: NonNullable<LogInput["details"]>["purpose"];
+};
+type TelegramAnswer = {
+  // "unknown": no clear answer, so Telegram may have accepted the message.
+  outcome: "ok" | "refused" | "unknown";
+  status: number;
+  reason: string;
+  messageId?: number;
+};
 
-const refusalReason = (response: globalThis.Response): Promise<string> =>
-  response.json().then((body: { description?: string }) => body.description ?? "", () => "");
-
-// The user blocked the bot or never allowed it to write.
-const botMayNotWrite = (status: number, reason: string) =>
-  status === 403 || (status === 400 && /chat not found/i.test(reason));
-
-async function sendTelegramLogin(botToken: string, message: ReturnType<typeof telegramLoginMessage>) {
-  if (!botToken) return;
+// The only place that calls sendMessage, so every request and every answer is in the log.
+// Never throws. The text and the token are not logged.
+async function callTelegram(
+  store: Store,
+  botToken: string,
+  body: Record<string, unknown>,
+  { purpose, ...about }: TelegramSend,
+): Promise<TelegramAnswer> {
+  store.log({ ...about, action: "telegram.request", result: "started", details: { purpose } });
+  const startedAt = performance.now();
   try {
     const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(message),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) console.warn("Telegram refused the login message", { status: response.status });
+    const answer = await response.json().catch(() => null) as
+      { ok?: boolean; description?: string; result?: { message_id?: number } } | null;
+    const outcome = !response.ok || answer?.ok === false ? "refused" : answer ? "ok" : "unknown";
+    const reason = answer?.description ?? (answer ? "" : "Telegram ответил без понятного результата");
+    store.log({
+      ...about, action: "telegram.response",
+      result: outcome === "refused" ? "failed" : outcome,
+      reason, durationMs: performance.now() - startedAt, details: { purpose, status: response.status },
+    });
+    return { outcome, status: response.status, reason, messageId: answer?.result?.message_id };
   } catch (error) {
-    console.error("Telegram login message failed", { reason: error instanceof Error ? error.name : "unknown" });
+    store.logError(error, {
+      ...about, action: "telegram.response", result: "unknown",
+      durationMs: performance.now() - startedAt, details: { purpose },
+    });
+    return { outcome: "unknown", status: 0, reason: "" };
   }
+}
+
+// The user blocked the bot or never allowed it to write.
+const botMayNotWrite = ({ status, reason }: TelegramAnswer) =>
+  status === 403 || (status === 400 && /chat not found/i.test(reason));
+
+export function logRecipient(store: Store, recipientUserId: string, conversationId: string | null, messageId: string) {
+  store.log({
+    action: "message.recipient", userId: recipientUserId, conversationId, messageId,
+    details: {
+      telegramConnected: !!store.get("SELECT userId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL", recipientUserId),
+    },
+  });
 }
 
 export function registerTelegramBridge(
@@ -146,6 +171,7 @@ export function registerTelegramBridge(
         hash(token), req.user!.id, new Date(Date.now() + 10 * 60_000).toISOString(), at,
       );
     });
+    store.log({ action: "telegram.connect", result: "started", userId: req.user!.id, reason: "Выдана ссылка на бота" });
     res.json({ url: `https://t.me/${options.botUsername}?start=${token}`, expiresInSeconds: 600 });
   });
 
@@ -157,6 +183,7 @@ export function registerTelegramBridge(
       store.run("DELETE FROM telegram_link_tokens WHERE userId=?", req.user!.id);
       store.run("INSERT OR IGNORE INTO telegram_autolink_optouts (userId,createdAt) VALUES (?,?)", req.user!.id, now());
     });
+    store.log({ action: "telegram.disconnect", userId: req.user!.id, reason: "Пользователь отключил Telegram в профиле" });
     res.json({ ok: true, connected: false });
   });
 
@@ -166,11 +193,24 @@ export function registerTelegramBridge(
       return;
     }
     const update = parseTelegramPrivateTextUpdate(req.body);
-    if (!update || update.chatId !== update.fromId) { res.sendStatus(200); return; }
+    if (!update || update.chatId !== update.fromId) {
+      const kind = Object.keys(req.body ?? {}).find((key) => key !== "update_id");
+      store.log({
+        action: "message.received", result: "skipped", level: "warn",
+        reason: kind === "message"
+          ? "Бот принимает только текст в личном чате: фото, файлы и группы не обрабатываются"
+          : "Событие Telegram, которое бот не обрабатывает",
+        details: { source: "bot", kind },
+      });
+      res.sendStatus(200);
+      return;
+    }
 
     const startToken = parseTelegramStartToken(update.text);
     let linkedUserId: string | null = null;
     let replyConversationId: string | null = null;
+    let replyMessageId: string | null = null;
+    let loginUserId: string | null = null;
     let botReply: string | null = null;
     let loginMessage: ReturnType<typeof telegramLoginMessage> | null = null;
     try {
@@ -180,7 +220,10 @@ export function registerTelegramBridge(
           "INSERT OR IGNORE INTO telegram_webhook_updates (updateId,receivedAt) VALUES (?,?)",
           update.updateId, now(),
         );
-        if (!inserted.changes) return;
+        if (!inserted.changes) {
+          store.log({ action: "message.received", result: "skipped", reason: "Telegram прислал это сообщение повторно", details: { source: "bot" } });
+          return;
+        }
 
         const link = store.get<{ userId: string }>(
           "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL",
@@ -195,6 +238,14 @@ export function registerTelegramBridge(
             name: [text(from.first_name), text(from.last_name)].filter(Boolean).join(" ").slice(0, 80),
             username: text(from.username).slice(0, 64),
           });
+          const userId = store.get<{ userId: string }>(
+            "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?", update.fromId,
+          )?.userId;
+          loginUserId = userId ?? null;
+          store.log({
+            action: "telegram.login", userId, result: confirmed ? "started" : "failed", level: confirmed ? "info" : "warn",
+            reason: confirmed ? "Вход подтверждён в боте, отправляем кнопку и код" : "Ссылка для входа устарела или уже использована",
+          });
           if (confirmed) loginMessage = telegramLoginMessage(options.appOrigin, update.chatId, confirmed);
           else botReply = "Эта ссылка для входа уже использована или устарела. Вернитесь на сайт Blizu и начните вход заново.";
           return;
@@ -205,8 +256,13 @@ export function registerTelegramBridge(
             "SELECT userId FROM telegram_link_tokens WHERE tokenHash=? AND consumedAt IS NULL AND expiresAt>?",
             hash(startToken), now(),
           );
-          if (!pending) return;
-          if (link && link.userId !== pending.userId) return;
+          if (!pending || (link && link.userId !== pending.userId)) {
+            store.log({
+              action: "telegram.connect", result: "failed", level: "warn", userId: pending?.userId ?? link?.userId,
+              reason: pending ? "Этот Telegram уже подключён к другому аккаунту Blizu" : "Ссылка для подключения устарела или уже использована",
+            });
+            return;
+          }
           const at = now();
           store.run("UPDATE telegram_link_tokens SET consumedAt=? WHERE tokenHash=? AND consumedAt IS NULL", at, hash(startToken));
           store.run(
@@ -220,11 +276,23 @@ export function registerTelegramBridge(
           );
           store.run("DELETE FROM telegram_autolink_optouts WHERE userId=?", pending.userId);
           linkedUserId = pending.userId;
+          store.log({ action: "telegram.connect", userId: pending.userId, reason: "Подключён по ссылке из профиля" });
           botReply = "Telegram подключён к Blizu.\n\nЧтобы выбрать переписку, отправьте /chats.";
           return;
         }
-        if (!link) return;
+        if (!link) {
+          store.log({
+            action: "message.received", result: "skipped", level: "warn",
+            reason: "Этот Telegram не подключён к аккаунту Blizu, бот не ответил", details: { source: "bot" },
+          });
+          return;
+        }
         linkedUserId = link.userId;
+        const logCommand = (command: string, result: LogInput["result"] = "ok", reason = "", conversationId?: string) =>
+          store.log({
+            action: "bot.command", userId: link.userId, result, reason, conversationId,
+            level: result === "ok" ? "info" : "warn", details: { source: "bot", command },
+          });
 
         if (/^\/chats(?:@\w+)?$/i.test(update.text)) {
           const chats = store.all<{ id: string; title: string; participantName: string }>(
@@ -241,6 +309,7 @@ export function registerTelegramBridge(
           );
           store.run("DELETE FROM telegram_conversation_choices WHERE chatId=?", update.chatId);
           if (!chats.length) {
+            logCommand("/chats", "ok", "У пользователя нет переписок");
             botReply = "Пока нет доступных переписок в Blizu.";
             return;
           }
@@ -249,6 +318,7 @@ export function registerTelegramBridge(
             "INSERT INTO telegram_conversation_choices (chatId,choiceNumber,conversationId,expiresAt) VALUES (?,?,?,?)",
             update.chatId, index + 1, chat.id, expiresAt,
           ));
+          logCommand("/chats", "ok", `Переписок в списке: ${chats.length}`);
           botReply = "Выберите переписку командой /use номер:\n\n" +
             chats.map((chat, index) => `${index + 1}. ${chat.title} — ${chat.participantName}`).join("\n") +
             "\n\nСписок действует 15 минут. Отправьте /use 1, /use 2 и т. д.";
@@ -262,6 +332,7 @@ export function registerTelegramBridge(
             update.chatId, Number(useMatch[1]), now(),
           );
           if (!choice) {
+            logCommand(`/use ${useMatch[1]}`, "failed", "Номера нет в списке или список устарел");
             botReply = "Выбор не найден или список устарел. Отправьте /chats, чтобы обновить список.";
             return;
           }
@@ -275,21 +346,29 @@ export function registerTelegramBridge(
             "SELECT COALESCE(l.title,r.title,o.title,'Переписка') title FROM conversations c LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?",
             choice.conversationId,
           )?.title || "Переписка";
+          logCommand(`/use ${useMatch[1]}`, "ok", "Переписка выбрана", choice.conversationId);
           botReply = `Выбрана переписка «${title}». Теперь обычные сообщения будут отправляться туда. Чтобы сменить чат, отправьте /chats. Чтобы отключить выбор, отправьте /stop.`;
           return;
         }
 
         if (/^\/stop(?:@\w+)?$/i.test(update.text)) {
           store.run("DELETE FROM telegram_active_conversations WHERE chatId=? AND userId=?", update.chatId, link.userId);
+          logCommand("/stop", "ok", "Выбор переписки отключён");
           botReply = "Выбор переписки отключён. Отправьте /chats, чтобы выбрать другую.";
           return;
         }
 
         if (update.text.startsWith("/")) {
+          const known = /^\/(use|start|help)(?![a-z0-9_])/i.exec(update.text);
+          logCommand(known ? known[0].toLowerCase() : "неизвестная команда", "failed", "Команда не распознана, бот ответил подсказкой");
           botReply = "Команды: /chats — список переписок, /use номер — выбрать переписку, /stop — отключить выбранную переписку.";
           return;
         }
 
+        const messageId = randomUUID();
+        store.log({ action: "message.received", userId: link.userId, messageId, details: { source: "bot" } });
+        const notSaved = (reason: string) =>
+          store.log({ action: "message.saved", result: "skipped", level: "warn", userId: link.userId, messageId, conversationId, reason });
         let conversationId: string | null = null;
         if (update.replyToMessageId !== null) {
           const route = store.get<{ conversationId: string }>(
@@ -305,6 +384,7 @@ export function registerTelegramBridge(
           conversationId = active?.conversationId ?? null;
         }
         if (!conversationId) {
+          notSaved(update.replyToMessageId !== null ? "Ответ на сообщение, по которому не найти переписку" : "В боте не выбрана переписка");
           botReply = "Не выбрана переписка. Отправьте /chats, выберите нужную командой /use номер, затем просто пишите сообщения.";
           return;
         }
@@ -314,29 +394,43 @@ export function registerTelegramBridge(
         );
         if (!thread) {
           store.run("DELETE FROM telegram_active_conversations WHERE chatId=? AND userId=?", update.chatId, link.userId);
+          notSaved("Переписка недоступна пользователю");
           botReply = "Эта переписка больше недоступна. Отправьте /chats и выберите другую.";
           return;
         }
         const recipient = thread.customerId === link.userId ? thread.providerId : thread.customerId;
         const at = now();
         store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
-          randomUUID(), conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
+          messageId, conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
+        store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
+        logRecipient(store, recipient, conversationId, messageId);
+        store.log({
+          action: "telegram.skip", result: "skipped", level: "warn", userId: recipient, messageId, conversationId,
+          reason: "Сообщения, написанные через бота, получателю в Telegram пока не пересылаются (PM-75)",
+        });
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
+        replyMessageId = messageId;
         replyConversationId = conversationId;
       });
-    } catch {
+    } catch (error) {
+      store.logError(error, { userId: linkedUserId, details: { source: "bot" } });
       res.sendStatus(200);
       return;
     }
 
-    if (loginMessage) {
-      void sendTelegramLogin(options.botToken, loginMessage);
-    } else if (linkedUserId && replyConversationId && options.botToken) {
+    const reply = (text: string, about: Omit<TelegramSend, "purpose"> = {}) =>
+      void callTelegram(store, options.botToken, { chat_id: update.chatId, text }, { userId: linkedUserId, ...about, purpose: "reply" });
+    if (!options.botToken) {
+      if (loginMessage || botReply || replyConversationId)
+        store.log({ action: "telegram.skip", result: "skipped", level: "warn", userId: linkedUserId, reason: "На сервере не задан токен бота" });
+    } else if (loginMessage) {
+      void callTelegram(store, options.botToken, loginMessage, { userId: loginUserId, purpose: "login" });
+    } else if (linkedUserId && replyConversationId) {
       // A short acknowledgement avoids sending the same text back as a duplicate Telegram message.
-      void sendTelegramText(options.botToken, update.chatId, "Сообщение отправлено в выбранную переписку Blizu.");
-    } else if (botReply && options.botToken) {
-      void sendTelegramText(options.botToken, update.chatId, botReply);
+      reply("Сообщение отправлено в выбранную переписку Blizu.", { conversationId: replyConversationId, messageId: replyMessageId });
+    } else if (botReply) {
+      reply(botReply);
     }
     res.sendStatus(200);
   });
@@ -374,19 +468,16 @@ export async function linkTelegramChatOnLogin(
   try {
     const chatId = chatToGreet();
     if (!chatId) return;
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
+    const answer = await callTelegram(store, botToken, {
         chat_id: chatId,
         text: "Telegram подключён к Blizu.\n\nСюда будут приходить новые сообщения из ваших переписок. Чтобы ответить, используйте «Ответить» на сообщении. Список переписок: /chats.\n\nОтключить можно в профиле на сайте.",
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) {
-      const reason = await refusalReason(response);
-      console.warn("Telegram refused the greeting, chat is not connected", { userId, status: response.status, reason });
-      if (botMayNotWrite(response.status, reason))
+    }, { userId, purpose: "greeting" });
+    if (answer.outcome !== "ok") {
+      store.log({
+        action: "telegram.connect", result: "failed", level: "warn", userId,
+        reason: "Приветствие бота не доставлено, поэтому Telegram не подключён",
+      });
+      if (botMayNotWrite(answer))
         store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=? AND greetedAt IS NULL", userId, chatId);
       return;
     }
@@ -404,11 +495,10 @@ export async function linkTelegramChatOnLogin(
            revokedAt=NULL,greetedAt=excluded.greetedAt`,
         userId, chatId, chatId, username.slice(0, 64), at, at, at,
       );
+      store.log({ action: "telegram.connect", userId, reason: "Подключён после входа через Telegram" });
     });
   } catch (error) {
-    console.error("Telegram greeting failed", {
-      userId, reason: error instanceof Error ? error.name : "unknown",
-    });
+    store.logError(error, { action: "telegram.connect", userId });
   } finally {
     greeting.delete(userId);
   }
@@ -428,7 +518,7 @@ export async function linkEarlierTelegramUsers(store: Store, botToken: string) {
      SELECT userId,chatId FROM telegram_chat_links WHERE revokedAt IS NULL AND greetedAt IS NULL`,
   );
   for (const user of users)
-    await linkTelegramChatOnLogin(store, botToken, user.userId, user.chatId, "");
+    await withTrace(newTraceId(), () => linkTelegramChatOnLogin(store, botToken, user.userId, user.chatId, ""));
 }
 
 export async function sendTelegramConversationMessage(
@@ -439,12 +529,15 @@ export async function sendTelegramConversationMessage(
   conversationId: string,
   messageText: string,
 ) {
-  if (!botToken || !conversationId || !internalMessageId) return;
+  const about = { userId: recipientUserId, conversationId, messageId: internalMessageId };
+  const skip = (reason: string) => store.log({ ...about, action: "telegram.skip", result: "skipped", reason });
+  if (!botToken) return skip("На сервере не задан токен бота");
+  if (!conversationId || !internalMessageId) return skip("Не указана переписка или сообщение");
   const link = store.get<{ chatId: string }>(
     "SELECT chatId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
     recipientUserId,
   );
-  if (!link) return;
+  if (!link) return skip("У получателя не подключён Telegram");
 
   // Telegram sendMessage has no idempotency-key support. Claim each internal
   // message before the network call and never send it twice, even after an
@@ -454,47 +547,43 @@ export async function sendTelegramConversationMessage(
     "INSERT OR IGNORE INTO telegram_outbound_deliveries (messageId,chatId,conversationId,status,createdAt,updatedAt) VALUES (?,?,?,'sending',?,?)",
     internalMessageId, link.chatId, conversationId, at, at,
   );
-  if (!claim.changes) return;
+  if (!claim.changes) return skip("Это сообщение уже отправлялось");
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        chat_id: link.chatId,
-        text: `Новое сообщение в Blizu:\n${messageText}\n\nОтветьте на это сообщение, чтобы продолжить диалог.`,
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) {
-      // The bot may not write to this user (blocked, or never allowed), so the profile must
-      // say that Telegram is not connected.
-      const reason = await refusalReason(response);
-      console.warn("Telegram refused a message", { userId: recipientUserId, messageId: internalMessageId, status: response.status, reason });
-      if (botMayNotWrite(response.status, reason))
-        store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
-      store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
-      return;
-    }
-    const payload = await response.json() as { ok?: boolean; result?: { message_id?: number } };
-    const telegramMessageId = payload.result?.message_id;
-    if (payload.ok && Number.isSafeInteger(telegramMessageId)) {
+    const answer = await callTelegram(store, botToken, {
+      chat_id: link.chatId,
+      text: `Новое сообщение в Blizu:\n${messageText}\n\nОтветьте на это сообщение, чтобы продолжить диалог.`,
+    }, { ...about, purpose: "message" });
+    if (answer.outcome === "ok" && Number.isSafeInteger(answer.messageId)) {
       store.transaction(() => {
         store.run(
           "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
-          link.chatId, telegramMessageId!, conversationId, now(),
+          link.chatId, answer.messageId!, conversationId, now(),
         );
         store.run(
           "UPDATE telegram_outbound_deliveries SET status='sent',telegramMessageId=?,updatedAt=? WHERE messageId=? AND status='sending'",
-          telegramMessageId!, now(), internalMessageId,
+          answer.messageId!, now(), internalMessageId,
         );
       });
-    } else {
-      store.run("UPDATE telegram_outbound_deliveries SET status='failed',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
+      return;
     }
-  } catch {
-    // Outcome may be unknown (Telegram could have accepted before timeout).
-    // Keep the claim as 'sending'; a replay must not risk a duplicate send.
-    store.run("UPDATE telegram_outbound_deliveries SET status='unknown',updatedAt=? WHERE messageId=? AND status='sending'", now(), internalMessageId);
+    // The bot may not write to this user (blocked, or never allowed), so the profile must
+    // say that Telegram is not connected.
+    if (botMayNotWrite(answer)) {
+      store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
+      store.log({
+        ...about, action: "telegram.disconnect", level: "warn",
+        reason: "Бот не может писать этому пользователю, поэтому Telegram отключён",
+      });
+    }
+    // "unknown": Telegram could have accepted the message before the timeout. It is not sent
+    // again, because a replay must not risk a duplicate.
+    store.run(
+      "UPDATE telegram_outbound_deliveries SET status=?,updatedAt=? WHERE messageId=? AND status='sending'",
+      answer.outcome === "unknown" ? "unknown" : "failed", now(), internalMessageId,
+    );
+  } catch (error) {
+    // Runs without anyone waiting for it, so an error here must not stop the server.
+    store.logError(error, about);
   }
 }

@@ -393,6 +393,42 @@ export function registerOperatorRoutes(
     });
     res.json({ ok: true });
   });
+  router.get("/logs", (req, res) => {
+    const input = z.object({
+      q: z.string().trim().max(200).default(""),
+      trace: z.string().max(100).optional(),
+      view: z.enum(["steps", "chains"]).default("steps"),
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
+      action: z.string().max(40).optional(),
+      result: z.string().max(20).optional(),
+      level: z.string().max(20).optional(),
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(50),
+    }).parse(req.query);
+    const { q, trace, view, page, pageSize, ...filters } = input;
+    const userIds = q
+      ? store.all<{ id: string }>(
+          "SELECT id FROM users WHERE id=? OR instr(casefold(name || ' ' || email),?)>0",
+          q, q.toLocaleLowerCase("ru"),
+        ).map((user) => user.id)
+      : [];
+    const search = { ...filters, text: q || undefined, userIds, traceId: trace, limit: pageSize, offset: (page - 1) * pageSize };
+    const chains = view === "chains" ? store.logs.chains(search) : null;
+    const list = chains ? null : store.logs.search(search);
+    const steps = chains ? chains.items.flatMap((chain) => chain.steps) : list!.items;
+    const names = new Map(
+      store.all<{ id: string; name: string }>(
+        "SELECT id,name FROM users WHERE id IN (SELECT value FROM json_each(?))",
+        JSON.stringify([...new Set(steps.map((step) => step.userId).filter(Boolean))]),
+      ).map((user) => [user.id, user.name]),
+    );
+    const named = (items: typeof steps) => items.map((item) => ({ ...item, userName: names.get(item.userId ?? "") ?? null }));
+    res.json({
+      items: chains ? chains.items.map((chain) => ({ ...chain, steps: named(chain.steps) })) : named(steps),
+      total: (chains ?? list!).total, page, pageSize,
+    });
+  });
   router.get("/audit", (req, res) => {
     const input = pageQuery.parse(req.query);
     const params: (string | number)[] = [];

@@ -1,6 +1,7 @@
 import type { Express, Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import type { Store } from "./db.js";
 import {
   chatStreamType,
   readJsonLines,
@@ -167,6 +168,7 @@ export function registerAssistant(
   app: Express,
   config: AssistantConfig,
   findListings: FindCatalogListings,
+  store: Store,
 ) {
   const endpoint = new URL("/api/chat", config.baseUrl);
   const limit = rateLimit({
@@ -312,8 +314,9 @@ export function registerAssistant(
       if (!done || !answer.trim()) throw new Error("Incomplete model response");
       writeEvent(res, { done: true });
       res.end();
-    } catch {
+    } catch (cause) {
       if (controller.signal.aborted) return;
+      store.logError(cause, { details: { path: "/api/assistant" } });
       const error = timeout.aborted
         ? new HttpError(504, "Модель не успела ответить. Попробуйте ещё раз.")
         : new HttpError(503, "AI ассистент временно недоступен.");

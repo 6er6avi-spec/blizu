@@ -69,11 +69,15 @@ if (
   );
 }
 await provisionOperator(store, process.env.OPERATOR_EMAIL, process.env.OPERATOR_PASSWORD);
+// A copy of the log in the container output, for when the site itself does not open.
+store.logs.print = true;
+store.log({ action: "server.start" });
+process.on("uncaughtExceptionMonitor", (error) => store.logError(error, { details: { kind: "crash" } }));
 const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
   console.log(`blizu API http://localhost:${process.env.PORT ?? 3001}`);
   if (assistant?.keepWarm) {
-    void preloadAssistant(assistant).catch(() => {
-      console.warn("Ollama preload failed. The next chat request will try to load the model.");
+    void preloadAssistant(assistant).catch((error) => {
+      store.logError(error, { level: "warn", details: { kind: "assistant preload" } });
     });
   }
 });
@@ -87,23 +91,22 @@ const closeWebPush = attachWebPushNotifications(store, {
   privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   subject: process.env.VAPID_SUBJECT ?? "mailto:admin@blizu.club",
 });
-const closeConversationEmails = sendConversationEmail
-  ? attachConversationEmailNotifications(
-      store,
-      sendConversationEmail,
-      process.env.APP_ORIGIN ?? "http://localhost:5173",
-    )
-  : () => {};
+const closeConversationEmails = attachConversationEmailNotifications(
+  store,
+  sendConversationEmail,
+  process.env.APP_ORIGIN ?? "http://localhost:5173",
+);
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
     checkStaleOrders();
   } catch (error) {
-    console.error("Delivery watchdog failed", error);
+    store.logError(error, { details: { kind: "delivery watchdog" } });
   }
 }, 60_000);
 timer.unref();
 const shutdown = () => {
+  store.log({ action: "server.stop" });
   clearInterval(timer);
   closeRealtime();
   closeWebPush();

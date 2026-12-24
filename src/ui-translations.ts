@@ -814,7 +814,92 @@ Telegram отключён от переписок Blizu.|Telegram disconnected f
 Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.
 Наличие, цену и детали уточните у автора в личных сообщениях.|Ask the author about availability, the price and details in private messages.|Dostupnost, cijenu i detalje provjerite kod autora u privatnim porukama.
 По какому объявлению|Which listing is this about|Na koji oglas se odnosi
-Написать|Message|Piši`;
+Написать|Message|Piši
+Логи|Logs|Logovi
+Все записи|All records|Svi zapisi
+Поиск по логам|Log search|Pretraga logova
+Пользователь или id|User or id|Korisnik ili id
+С какого времени|From|Od
+По какое время|To|Do
+Всё: {0}|All: {0}|Sve: {0}
+Любой результат|Any result|Bilo koji rezultat
+Цепочка {0}|Chain {0}|Lanac {0}
+Время|Time|Vrijeme
+Из бота|From the bot|Iz bota
+С сайта|From the site|Sa sajta
+Telegram подключён|Telegram connected|Telegram povezan
+Telegram не подключён|Telegram not connected|Telegram nije povezan
+Код ответа: {0}|Response code: {0}|Kod odgovora: {0}
+{0} мс|{0} ms|{0} ms
+Открытых вкладок: {0}|Open tabs: {0}|Otvorenih kartica: {0}
+Пропущено: {0}|Skipped: {0}|Preskočeno: {0}
+Отправлено с опозданием, с: {0}|Sent late, s: {0}|Poslato sa zakašnjenjem, s: {0}
+Переписка: {0}|Conversation: {0}|Prepiska: {0}
+Сообщение: {0}|Message: {0}|Poruka: {0}
+Сообщение из переписки|Conversation message|Poruka iz prepiske
+Ответ бота|Bot reply|Odgovor bota
+Кнопка и код для входа|Sign-in button and code|Dugme i kod za prijavu
+Приветствие бота|Bot greeting|Pozdrav bota
+Код для входа|Sign-in code|Kod za prijavu
+Начато|Started|Započeto
+Успешно|Success|Uspješno
+Не отправлено|Not sent|Nije poslato
+Ошибка|Error|Greška
+Неизвестно|Unknown|Nepoznato
+Бот|Bot|Bot
+Вход|Sign-in|Prijava
+Письма|Emails|Emailovi
+Открытый сайт|Open site|Otvoren sajt
+Браузер|Browser|Pregledač
+Запросы|Requests|Zahtjevi
+Сервер|Server|Server
+Сообщение получено сервером|Message received by the server|Server je primio poruku
+Сообщение сохранено в переписку|Message saved to the conversation|Poruka sačuvana u prepisci
+Определён получатель|Recipient determined|Primalac određen
+Запрос в Telegram|Request to Telegram|Zahtjev Telegramu
+Ответ Telegram|Telegram response|Odgovor Telegrama
+В Telegram не отправлено|Not sent to Telegram|Nije poslato u Telegram
+Команда боту|Bot command|Komanda botu
+Подключение Telegram|Telegram connection|Povezivanje Telegrama
+Отключение Telegram|Telegram disconnection|Isključivanje Telegrama
+Вход на сайт|Site sign-in|Prijava na sajt
+Запрос на отправку письма|Email request|Zahtjev za slanje emaila
+Ответ почтового сервиса|Email service response|Odgovor email servisa
+Письмо не отправлено|Email not sent|Email nije poslat
+Запрос на отправку push|Push request|Zahtjev za slanje push obavještenja
+Ответ push-сервиса|Push service response|Odgovor push servisa
+Push не отправлен|Push not sent|Push nije poslat
+Обновление открытого сайта|Open site refresh|Osvježavanje otvorenog sajta
+Ошибка в браузере|Browser error|Greška u pregledaču
+Запрос к серверу|Server request|Zahtjev serveru
+Ошибка сервера|Server error|Greška servera
+Запуск сервера|Server start|Pokretanje servera
+Остановка сервера|Server stop|Zaustavljanje servera
+Часть записей пропущена|Some records were skipped|Dio zapisa je preskočen
+Имя, email или любой id|Name, email or any id|Ime, email ili bilo koji id
+Когда|When|Kada
+Последний час|Last hour|Posljednji sat
+Последние сутки|Last 24 hours|Posljednja 24 sata
+Последние 7 дней|Last 7 days|Posljednjih 7 dana
+Всё время|All time|Sve vrijeme
+Свой период|Custom period|Prilagođeni period
+Что искать|What to find|Šta tražiti
+Всё подряд|Everything|Sve
+Есть проблема|Has a problem|Ima problem
+Событий: {0}|Events: {0}|Događaja: {0}
+Показать все события|Show all events|Prikaži sve događaje
+Ссылка на цепочку {0}|Link to chain {0}|Link ka lancu {0}
+Попробуйте «Всё время» или другое имя. Записи хранятся 30 дней.|Try "All time" or another name. Records are kept for 30 days.|Probajte „Sve vrijeme“ ili drugo ime. Zapisi se čuvaju 30 dana.
+Сообщение из бота|Message from the bot|Poruka iz bota
+Сообщение с сайта|Message from the site|Poruka sa sajta
+Сайт|Site|Sajt
+Почта|Email|Email
+отправлено|sent|poslato
+не отправлено|not sent|nije poslato
+ошибка|error|greška
+неизвестно|unknown|nepoznato
+ждём ответа|waiting for an answer|čekamo odgovor
+`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {

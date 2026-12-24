@@ -6,7 +6,7 @@ import type { AuthRequest } from "./app.js";
 import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
-import { sendTelegramConversationMessage } from "./telegram-bridge.js";
+import { logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
 
 type Thread = ListingConversation & { customerId: string; providerId: string };
 const message = z.object({ text: z.string().trim().min(1).max(2000) });
@@ -37,11 +37,15 @@ export function registerConversationRoutes(
     const recipient = thread.customerId === userId ? thread.providerId : thread.customerId;
     if (isBlocked(store, recipient)) throw new HttpError(409, "Участник диалога недоступен.");
     const at=now(), id=randomUUID();
+    const about = { userId, messageId: id, conversationId: thread.id };
+    store.log({ ...about, action: "message.received", details: { source: "site" } });
     store.run(
       "INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
       id,thread.id,userId,text,at,id,
     );
     store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,thread.id);
+    store.log({ ...about, action: "message.saved" });
+    logRecipient(store, recipient, thread.id, id);
     store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${thread.id}`);
     void sendTelegramConversationMessage(store, telegramBotToken, recipient, id, thread.id, text);
   };
@@ -136,9 +140,13 @@ export function registerConversationRoutes(
       const recipient=thread.customerId===userId?thread.providerId:thread.customerId;
       if(isBlocked(store,recipient)) throw new HttpError(409,"Участник диалога недоступен.");
       const at=now(),messageId=randomUUID();
+      const about={userId,messageId,conversationId:id};
+      store.log({...about,action:"message.received",details:{source:"site"}});
       store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
         messageId,id,userId,text,at,messageId);
       store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
+      store.log({...about,action:"message.saved"});
+      logRecipient(store,recipient,id,messageId);
       store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);
       void sendTelegramConversationMessage(store, telegramBotToken, recipient, messageId, id, text);
     });

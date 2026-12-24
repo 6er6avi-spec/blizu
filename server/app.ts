@@ -49,7 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
-import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient } from "./telegram-bridge.js";
 import {
   createTelegramLoginUrl,
   previewTelegramLogin,
@@ -57,6 +57,7 @@ import {
   takeTelegramLoginByLink,
 } from "./telegram-app-login.js";
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData, type TelegramIdentity } from "./social-auth.js";
+import { registerClientErrors, registerRequestLog } from "./request-log.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
 import { markConversationActive } from "./conversation-presence.js";
@@ -240,6 +241,7 @@ export function createApp(options: AppOptions = {}) {
       crossOriginResourcePolicy: { policy: "same-origin" },
     }),
   );
+  registerRequestLog(app, store);
   app.use(express.json({ limit: "64kb" }));
   app.use(cookieParser());
   app.use(
@@ -350,6 +352,7 @@ export function createApp(options: AppOptions = {}) {
     message: { error: "Слишком много запросов кода. Попробуйте позже." },
   });
   function startSession(res: Response, userId: string) {
+    res.locals.logUserId = userId;
     if (isBlocked(store, userId))
       throw new HttpError(
         403,
@@ -374,6 +377,7 @@ export function createApp(options: AppOptions = {}) {
       `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
       userId,
     )!;
+    store.log({ action: "auth.login", userId, details: { path: res.req.path } });
     return {
       ...user,
       verified: Boolean(user.verified),
@@ -548,8 +552,8 @@ export function createApp(options: AppOptions = {}) {
     let identity;
     try {
       identity = verifyTelegramLoginData(req.query as Record<string, unknown>, telegramBotToken);
-    } catch {
-      throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.");
+    } catch (error) {
+      throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.", error);
     }
     const linked = store.get<{ userId: string }>(
       "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
@@ -718,15 +722,15 @@ export function createApp(options: AppOptions = {}) {
       signal: AbortSignal.timeout(10_000),
     });
     if (!tokenResponse.ok)
-      throw new HttpError(401, "Google не подтвердил вход. Повторите попытку.");
+      throw new HttpError(401, "Google не подтвердил вход. Повторите попытку.", new Error(`Google ответил ${tokenResponse.status}`));
     const tokenData = await tokenResponse.json() as { id_token?: string };
     if (!tokenData.id_token)
       throw new HttpError(401, "Google не вернул подтверждение личности.");
     let identity;
     try {
       identity = await verifyGoogleIdToken(tokenData.id_token, googleClientId, pending.nonce);
-    } catch {
-      throw new HttpError(401, "Не удалось проверить данные аккаунта Google.");
+    } catch (error) {
+      throw new HttpError(401, "Не удалось проверить данные аккаунта Google.", error);
     }
     const linked = store.get<{ userId: string }>(
       "SELECT userId FROM auth_identities WHERE provider='google' AND providerUserId=?",
@@ -936,9 +940,17 @@ export function createApp(options: AppOptions = {}) {
       0,
       now(),
     );
+    const about = {
+      userId: store.get<{ id: string }>("SELECT id FROM users WHERE email=?", input.email)?.id,
+      details: { purpose: "code" as const },
+    };
+    store.log({ ...about, action: "email.request", result: "started" });
+    const startedAt = performance.now();
     try {
       await sendEmailCode(input.email, code);
-    } catch {
+      store.log({ ...about, action: "email.response", durationMs: performance.now() - startedAt });
+    } catch (error) {
+      store.logError(error, { ...about, action: "email.response", durationMs: performance.now() - startedAt });
       store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
       throw new HttpError(503, "Не удалось отправить код. Попробуйте позже.");
     }
@@ -951,6 +963,7 @@ export function createApp(options: AppOptions = {}) {
       email: z.email().max(254).transform((value) => value.toLowerCase()),
       code: z.string().regex(/^\d{6}$/),
     }).parse(req.body);
+    res.locals.logUserId = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", input.email)?.id;
     const record = store.get<{ codeHash: string; expiresAt: string; attempts: number }>(
       "SELECT codeHash,expiresAt,attempts FROM email_login_codes WHERE email=?",
       input.email,
@@ -1014,6 +1027,7 @@ export function createApp(options: AppOptions = {}) {
       "SELECT * FROM users WHERE email=?",
       input.email,
     );
+    res.locals.logUserId = user?.id;
     // Run scrypt even for unknown emails to avoid a fast account enumeration path.
     const valid = await passwordMatches(
       input.password,
@@ -1176,7 +1190,7 @@ export function createApp(options: AppOptions = {}) {
       }));
     return { items: attachListingSources(store, items), total };
   }
-  if (options.assistant) registerAssistant(app, options.assistant, findListings);
+  if (options.assistant) registerAssistant(app, options.assistant, findListings, store);
   app.get("/api/listings", (req, res) => {
     res.json(findListings(req.query));
   });
@@ -1259,8 +1273,8 @@ export function createApp(options: AppOptions = {}) {
       if (req.is("multipart/form-data")) {
         try {
           body = JSON.parse(req.body.data);
-        } catch {
-          throw new HttpError(400, "Некорректные данные объявления.");
+        } catch (error) {
+          throw new HttpError(400, "Некорректные данные объявления.", error);
         }
       }
       const id = String(req.params.id);
@@ -1350,8 +1364,8 @@ export function createApp(options: AppOptions = {}) {
       if (req.is("multipart/form-data")) {
         try {
           body = JSON.parse(req.body.data);
-        } catch {
-          throw new HttpError(400, "Некорректные данные объявления.");
+        } catch (error) {
+          throw new HttpError(400, "Некорректные данные объявления.", error);
         }
       }
       const input = listingFields
@@ -1674,6 +1688,14 @@ export function createApp(options: AppOptions = {}) {
            VALUES (?,?,?,?,?,'offer_message',?)`,
           `offer-message:${id}`,conversationId,req.user!.id,input.message,at,id,
         );
+        const about = { messageId: `offer-message:${id}`, conversationId };
+        store.log({ ...about, action: "message.received", userId: req.user!.id, details: { source: "site" } });
+        store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в отклике на заявку" });
+        logRecipient(store, item.customerId, conversationId, about.messageId);
+        store.log({
+          ...about, action: "telegram.skip", result: "skipped", level: "warn", userId: item.customerId,
+          reason: "Отклики на заявки в Telegram пока не пересылаются",
+        });
         store.notify(
           item.customerId,
           `${req.user!.name} откликнулся на «${item.title}»`,
@@ -1877,6 +1899,7 @@ export function createApp(options: AppOptions = {}) {
     const order = accessibleOrder(String(req.params.id), req.user!);
     const id = randomUUID();
     const at = now();
+    store.log({ action: "message.received", userId: req.user!.id, messageId: id, details: { source: "site" } });
     store.transaction(() => {
       store.run(
         "INSERT INTO messages VALUES (?,?,?,?,?)",
@@ -1900,6 +1923,13 @@ export function createApp(options: AppOptions = {}) {
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,link.conversationId);
       }
       const recipient = req.user!.id === order.customerId ? order.providerId : order.customerId;
+      const about = { messageId: id, conversationId: link?.conversationId };
+      store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в заказе" });
+      logRecipient(store, recipient, link?.conversationId ?? null, id);
+      store.log({
+        ...about, action: "telegram.skip", result: "skipped", level: "warn", userId: recipient,
+        reason: "Сообщения со страницы заказа в Telegram пока не пересылаются",
+      });
       store.notify(recipient, "Новое сообщение: " + order.title, link ? "/dashboard/messages/" + link.conversationId : "/orders/" + order.id);
     });
     res.status(201).json({ id });
@@ -2104,12 +2134,14 @@ export function createApp(options: AppOptions = {}) {
     store.run("DELETE FROM notifications WHERE userId=?", req.user!.id);
     res.json({ ok: true });
   });
+  registerClientErrors(app, store);
   registerOperatorRoutes(app, store, requireUser);
   app.use("/api", (_req, _res, next) =>
     next(new HttpError(404, "Маршрут не найден.")),
   );
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      res.locals.logError = error;
       if (error instanceof z.ZodError) {
         res.status(400).json({
           error: error.issues
@@ -2132,10 +2164,6 @@ export function createApp(options: AppOptions = {}) {
         res.status(400).json({ error: "Некорректный JSON." });
         return;
       }
-      console.error(
-        "Request failed:",
-        error instanceof Error ? error.message : "Unknown error",
-      );
       res
         .status(500)
         .json({ error: "Не удалось выполнить запрос. Попробуйте ещё раз." });

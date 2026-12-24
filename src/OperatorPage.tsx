@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  ScrollText,
   Search,
   ShieldCheck,
   UserRound,
@@ -29,6 +30,7 @@ import {
   type OperatorUser,
 } from "../shared/operator";
 import { api, date, json, useAuth, useToast } from "./lib";
+import { OperatorLogs } from "./OperatorLogs";
 import { listingPrice, listingCity } from "./listing-format";
 import {
   Empty,
@@ -39,7 +41,7 @@ import {
   Modal,
 } from "./components/ui";
 
-type Tab = "reports" | "users" | "listings" | "audit";
+type Tab = "reports" | "users" | "listings" | "audit" | "logs";
 type Row = OperatorUser | OperatorListing | OperatorReport | OperatorAudit;
 type Change = {
   resource: "users" | "listings";
@@ -52,6 +54,7 @@ const tabs: { id: Tab; label: string; icon: typeof Flag }[] = [
   { id: "users", label: "Пользователи", icon: Users },
   { id: "listings", label: "Предложения", icon: Eye },
   { id: "audit", label: "Журнал действий", icon: BookOpen },
+  { id: "logs", label: "Логи", icon: ScrollText },
 ];
 const states: Record<Tab, [string, string][]> = {
   users: [
@@ -73,6 +76,7 @@ const states: Record<Tab, [string, string][]> = {
     ["dismissed", "Отклонённые"],
   ],
   audit: [["all", "Все действия"]],
+  logs: [["all", "Все записи"]],
 };
 const changeLabels = {
   block: "Блокировать",
@@ -185,7 +189,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
   const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: ["operator", tab, query.toString(), user?.id],
     queryFn: () => api<OperatorPageResult<Row>>(`/operator/${tab}?${query}`),
-    enabled: !!user?.isOperator,
+    enabled: !!user?.isOperator && tab !== "logs",
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === tab &&
       previousQuery.queryKey[3] === user?.id
@@ -267,6 +271,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         <span>/</span>
         <span>{tr("Оператор")}</span>
       </div>
+      {tab === "logs" ? <h1 className="operator-logs-title">{tr("Логи")}</h1> : <>
       <div className="workspace-heading operator-heading">
         <div>
           <span className="section-kicker">{tr("КОМАНДА BLIZU")}</span>
@@ -336,6 +341,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           {tr("Не удалось обновить сводку:")} {summary.error.message}
         </p>
       )}
+      </>}
       <nav
         className="workspace-tabs operator-tabs"
         aria-label={tr("Разделы панели")}
@@ -354,6 +360,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           </button>
         ))}
       </nav>
+      {tab === "logs" ? <OperatorLogs /> : <>
       <div className="operator-toolbar glass-panel">
         <form
           role="search"
@@ -778,6 +785,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           </button>
         </nav>
       )}
+      </>}
       <p className="operator-footnote">
         <ShieldCheck size={15} />
         {tr(

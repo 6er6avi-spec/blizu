@@ -94,17 +94,24 @@ export function attachRealtimeNotifications(server: Server, store: Store, appOri
   server.on("upgrade", onUpgrade);
   const unsubscribe = store.subscribeNotifications((userId) => {
     const clients = sockets.get(userId);
-    if (!clients?.size) return;
+    if (!clients?.size) {
+      store.log({ action: "site.refresh", result: "skipped", userId, reason: "У пользователя не открыт сайт" });
+      return;
+    }
     const event = JSON.stringify({ type: "refresh" });
+    let tabs = 0;
     for (const client of clients) {
       if (client.readyState === 1) {
         try {
           client.send(event);
-        } catch {
+          tabs++;
+        } catch (error) {
+          store.logError(error, { action: "site.refresh", userId });
           client.close();
         }
       }
     }
+    store.log({ action: "site.refresh", result: tabs ? "ok" : "skipped", userId, details: { tabs } });
   });
   return () => {
     unsubscribe();

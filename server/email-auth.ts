@@ -14,6 +14,6 @@ export function createResendLoginCodeSender(apiKey: string, from: string) {
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw new Error("Email provider rejected the message.");
+    if (!response.ok) throw new Error(`Почтовый сервис ответил ${response.status}`);
   };
 }
