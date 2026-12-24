@@ -150,7 +150,7 @@ export function registerConversationRoutes(
       if(!text&&!image) throw new HttpError(400,"Напишите сообщение или прикрепите изображение.");
       let imageBuffer:Buffer|undefined;
       if(image){
-        if(!["image/jpeg","image/png","image/jpeg"].includes(image.mimetype))
+        if(!["image/jpeg","image/png","image/webp"].includes(image.mimetype))
           throw new HttpError(415,"Поддерживаются изображения JPG, PNG и WebP.");
         imageBuffer=await sharp(image.buffer,{limitInputPixels:20_000_000}).rotate().jpg({quality:82}).toBuffer();
         fileName=`${randomUUID()}.jpg`;
