@@ -36,7 +36,7 @@ if [ "$PREVIOUS_PREFIX" = "ghcr.io/6er6avi-spec/blizu" ]; then
 fi
 
 "${COMPOSE[@]}" config -q
-"${COMPOSE[@]}" up -d --no-build api web
+"${COMPOSE[@]}" up -d --no-build --pull never api web
 
 healthy=false
 for _ in $(seq 1 60); do
