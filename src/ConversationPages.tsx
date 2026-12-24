@@ -100,6 +100,7 @@ function ConversationList({ userId }: { userId: string }) {
 function ThreadView({ id, user }: { id: string; user: User }) {
   const tr = useUiText();
   const [message, setMessage] = useState("");
+  const [image, setImage] = useState<File | null>(null);
   const client = useQueryClient();
   const queryKey = ["conversation", id, user.id];
   const query = useQuery({
@@ -134,13 +135,15 @@ function ThreadView({ id, user }: { id: string; user: User }) {
     };
   }, [id]);
   const send = useMutation({
-    mutationFn: (text: string) =>
-      api(`/conversations/${id}/messages`, {
-        method: "POST",
-        body: json({ text }),
-      }),
-    onSuccess: (_, text) => {
-      setMessage((current) => (current === text ? "" : current));
+    mutationFn: ({ text, image }: { text: string; image: File | null }) => {
+      const body = new FormData();
+      if (text.trim()) body.append("text", text);
+      if (image) body.append("image", image);
+      return api(`/conversations/${id}/messages`, { method: "POST", body });
+    },
+    onSuccess: (_, payload) => {
+      setMessage((current) => (current === payload.text ? "" : current));
+      setImage(null);
       void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: ["conversations"] });
     },
@@ -186,30 +189,43 @@ function ThreadView({ id, user }: { id: string; user: User }) {
                   {item.authorName} ·{" "}
                   <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                 </span>
-                <p className="preserve-lines">{item.text}</p>
+                {item.attachmentUrl && <img className="conversation-attachment" src={item.attachmentUrl} alt={tr("Прикреплённое изображение")} loading="lazy" />}
+                {item.text && <p className="preserve-lines">{item.text}</p>}
               </li>
             ))}
           </ol>
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (message.trim() && !send.isPending) send.mutate(message);
+              if ((message.trim() || image) && !send.isPending) send.mutate({ text: message, image });
             }}
           >
             <Field label={tr("Сообщение")}>
               <textarea
                 rows={2}
-                required
                 maxLength={2000}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
+                onPaste={(event) => {
+                  const item = Array.from(event.clipboardData.items).find((entry) => entry.type.startsWith("image/"));
+                  const pasted = item?.getAsFile();
+                  if (pasted) {
+                    event.preventDefault();
+                    setImage(pasted);
+                  }
+                }}
               />
             </Field>
+            <label className="button secondary conversation-attach">
+              {tr("Выбрать файлы")}
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden
+                onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
+            </label>
+            {image && <p className="conversation-attachment-name">{image.name}
+              <button type="button" className="text-button" onClick={() => setImage(null)}>{tr("Удалить")}</button>
+            </p>}
             <FormError message={send.error?.message} />
-            <button
-              className="button primary"
-              disabled={send.isPending || !message.trim()}
-            >
+            <button className="button primary" disabled={send.isPending || (!message.trim() && !image)}>
               <Send size={16} /> {tr("Отправить")}
             </button>
           </form>

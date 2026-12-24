@@ -49,7 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
-import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient } from "./telegram-bridge.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
 import {
   createTelegramLoginUrl,
   previewTelegramLogin,
@@ -1059,7 +1059,7 @@ export function createApp(options: AppOptions = {}) {
     });
     res.json({ ok: true });
   });
-  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken);
+  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
   registerTelegramBridge(app, store, requireUser, {
     botToken: telegramBotToken,
     botUsername: telegramBotUsername,
@@ -1692,10 +1692,7 @@ export function createApp(options: AppOptions = {}) {
         store.log({ ...about, action: "message.received", userId: req.user!.id, details: { source: "site" } });
         store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в отклике на заявку" });
         logRecipient(store, item.customerId, conversationId, about.messageId);
-        store.log({
-          ...about, action: "telegram.skip", result: "skipped", level: "warn", userId: item.customerId,
-          reason: "Отклики на заявки в Telegram пока не пересылаются",
-        });
+        void sendTelegramConversationMessage(store, telegramBotToken, item.customerId, about.messageId, conversationId, input.message);
         store.notify(
           item.customerId,
           `${req.user!.name} откликнулся на «${item.title}»`,
@@ -1926,10 +1923,7 @@ export function createApp(options: AppOptions = {}) {
       const about = { messageId: id, conversationId: link?.conversationId };
       store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в заказе" });
       logRecipient(store, recipient, link?.conversationId ?? null, id);
-      store.log({
-        ...about, action: "telegram.skip", result: "skipped", level: "warn", userId: recipient,
-        reason: "Сообщения со страницы заказа в Telegram пока не пересылаются",
-      });
+      if (link) void sendTelegramConversationMessage(store, telegramBotToken, recipient, `order-message:${id}`, link.conversationId, message);
       store.notify(recipient, "Новое сообщение: " + order.title, link ? "/dashboard/messages/" + link.conversationId : "/orders/" + order.id);
     });
     res.status(201).json({ id });

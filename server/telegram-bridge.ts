@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
@@ -319,20 +320,20 @@ export function registerTelegramBridge(
             update.chatId, index + 1, chat.id, expiresAt,
           ));
           logCommand("/chats", "ok", `Переписок в списке: ${chats.length}`);
-          botReply = "Выберите переписку командой /use номер:\n\n" +
-            chats.map((chat, index) => `${index + 1}. ${chat.title} — ${chat.participantName}`).join("\n") +
-            "\n\nСписок действует 15 минут. Отправьте /use 1, /use 2 и т. д.";
+          botReply = "Выберите переписку отдельной командой:\n\n" +
+            chats.map((chat, index) => `/use_${index + 1} — ${chat.title} — ${chat.participantName}`).join("\n") +
+            "\n\nСписок действует 15 минут. Нажмите нужную команду.";
           return;
         }
 
-        const useMatch = /^\/use(?:@\w+)?\s+([1-9]\d?)$/i.exec(update.text);
+        const useMatch = /^\/use(?:_([1-9]\d?)|(?:@\w+)?\s+([1-9]\d?))$/i.exec(update.text);
         if (useMatch) {
           const choice = store.get<{ conversationId: string }>(
             "SELECT conversationId FROM telegram_conversation_choices WHERE chatId=? AND choiceNumber=? AND expiresAt>?",
-            update.chatId, Number(useMatch[1]), now(),
+            update.chatId, Number(useMatch[1] ?? useMatch[2]), now(),
           );
           if (!choice) {
-            logCommand(`/use ${useMatch[1]}`, "failed", "Номера нет в списке или список устарел");
+            logCommand(`/use_${useMatch[1] ?? useMatch[2]}`, "failed", "Номера нет в списке или список устарел");
             botReply = "Выбор не найден или список устарел. Отправьте /chats, чтобы обновить список.";
             return;
           }
@@ -346,7 +347,7 @@ export function registerTelegramBridge(
             "SELECT COALESCE(l.title,r.title,o.title,'Переписка') title FROM conversations c LEFT JOIN listings l ON c.kind='listing' AND l.id=c.contextId LEFT JOIN requests r ON c.kind='request' AND r.id=c.contextId LEFT JOIN orders o ON c.kind='order' AND o.id=c.contextId WHERE c.id=?",
             choice.conversationId,
           )?.title || "Переписка";
-          logCommand(`/use ${useMatch[1]}`, "ok", "Переписка выбрана", choice.conversationId);
+          logCommand(`/use_${useMatch[1] ?? useMatch[2]}`, "ok", "Переписка выбрана", choice.conversationId);
           botReply = `Выбрана переписка «${title}». Теперь обычные сообщения будут отправляться туда. Чтобы сменить чат, отправьте /chats. Чтобы отключить выбор, отправьте /stop.`;
           return;
         }
@@ -361,7 +362,7 @@ export function registerTelegramBridge(
         if (update.text.startsWith("/")) {
           const known = /^\/(use|start|help)(?![a-z0-9_])/i.exec(update.text);
           logCommand(known ? known[0].toLowerCase() : "неизвестная команда", "failed", "Команда не распознана, бот ответил подсказкой");
-          botReply = "Команды: /chats — список переписок, /use номер — выбрать переписку, /stop — отключить выбранную переписку.";
+          botReply = "Команды: /chats — список переписок, /use_1 — выбрать переписку из списка, /stop — отключить выбранную переписку.";
           return;
         }
 
@@ -405,11 +406,9 @@ export function registerTelegramBridge(
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
-        store.log({
-          action: "telegram.skip", result: "skipped", level: "warn", userId: recipient, messageId, conversationId,
-          reason: "Сообщения, написанные через бота, получателю в Telegram пока не пересылаются (PM-75)",
-        });
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
+        store.refresh(link.userId);
+        void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
         replyMessageId = messageId;
         replyConversationId = conversationId;
       });
@@ -434,6 +433,78 @@ export function registerTelegramBridge(
     }
     res.sendStatus(200);
   });
+}
+
+export async function sendTelegramConversationPhoto(
+  store: Store,
+  botToken: string,
+  recipientUserId: string,
+  internalMessageId: string,
+  conversationId: string,
+  filePath: string,
+  caption: string,
+) {
+  const about = { userId: recipientUserId, conversationId, messageId: internalMessageId };
+  const skip = (reason: string) => store.log({ ...about, action: "telegram.skip", result: "skipped", reason });
+  if (!botToken) return skip("На сервере не задан токен бота");
+  const link = store.get<{ chatId: string }>(
+    "SELECT chatId FROM telegram_chat_links WHERE userId=? AND revokedAt IS NULL",
+    recipientUserId,
+  );
+  if (!link) return skip("У получателя не подключён Telegram");
+  const at = now();
+  const claim = store.run(
+    "INSERT OR IGNORE INTO telegram_outbound_deliveries (messageId,chatId,conversationId,status,createdAt,updatedAt) VALUES (?,?,?,'sending',?,?)",
+    internalMessageId, link.chatId, conversationId, at, at,
+  );
+  if (!claim.changes) return skip("Это сообщение уже отправлялось");
+  const startedAt = performance.now();
+  try {
+    const form = new FormData();
+    form.set("chat_id", link.chatId);
+    form.set("caption", (caption ? "Новое изображение в Blizu:\n" + caption : "Новое изображение в Blizu.").slice(0, 1024));
+    form.set("photo", new Blob([new Uint8Array(readFileSync(filePath))], { type: "image/jpeg" }), "image.jpg");
+    store.log({ ...about, action: "telegram.request", result: "started", details: { purpose: "message" } });
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+      method: "POST", body: form, signal: AbortSignal.timeout(10_000),
+    });
+    const answer = await response.json().catch(() => null) as
+      { ok?: boolean; description?: string; result?: { message_id?: number } } | null;
+    const outcome = !response.ok || answer?.ok === false ? "refused" : answer ? "ok" : "unknown";
+    store.log({
+      ...about, action: "telegram.response",
+      result: outcome === "refused" ? "failed" : outcome,
+      reason: answer?.description ?? "", durationMs: performance.now() - startedAt,
+      details: { purpose: "message", status: response.status },
+    });
+    if (outcome === "ok" && Number.isSafeInteger(answer?.result?.message_id)) {
+      store.transaction(() => {
+        store.run(
+          "INSERT OR IGNORE INTO telegram_message_routes (chatId,telegramMessageId,conversationId,createdAt) VALUES (?,?,?,?)",
+          link.chatId, answer!.result!.message_id!, conversationId, now(),
+        );
+        store.run(
+          "UPDATE telegram_outbound_deliveries SET status='sent',telegramMessageId=?,updatedAt=? WHERE messageId=? AND status='sending'",
+          answer!.result!.message_id!, now(), internalMessageId,
+        );
+      });
+      return;
+    }
+    if (botMayNotWrite({ outcome: "refused", status: response.status, reason: answer?.description ?? "" })) {
+      store.run("DELETE FROM telegram_chat_links WHERE userId=? AND chatId=?", recipientUserId, link.chatId);
+      store.log({ ...about, action: "telegram.disconnect", level: "warn", reason: "Бот не может писать этому пользователю, поэтому Telegram отключён" });
+    }
+    store.run(
+      "UPDATE telegram_outbound_deliveries SET status=?,updatedAt=? WHERE messageId=? AND status='sending'",
+      outcome === "unknown" ? "unknown" : "failed", now(), internalMessageId,
+    );
+  } catch (error) {
+    store.logError(error, { ...about, action: "telegram.response", result: "unknown", durationMs: performance.now() - startedAt, details: { purpose: "message" } });
+    store.run(
+      "UPDATE telegram_outbound_deliveries SET status='unknown',updatedAt=? WHERE messageId=? AND status='sending'",
+      now(), internalMessageId,
+    );
+  }
 }
 
 // Users being greeted right now, so that two logins at once do not send two greetings.

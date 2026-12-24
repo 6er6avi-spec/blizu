@@ -244,6 +244,7 @@ export type ListingMessage = {
   authorName: string;
   text: string;
   createdAt: string;
+  attachmentUrl?: string | null;
 };
 export type OrderDetail = {
   order: Order;

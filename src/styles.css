@@ -4065,3 +4065,5 @@ main {
     order: 0;
   }
 }
+
+.conversation-attachment{display:block;max-width:min(100%,520px);max-height:420px;object-fit:contain;border-radius:12px;margin:8px 0}.conversation-attachment-name{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.conversation-attach input{display:none}
