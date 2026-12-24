@@ -1,0 +1,7 @@
+[Unit]
+Description=Prune unused Docker build cache older than seven days
+Documentation=https://docs.docker.com/reference/cli/docker/builder/prune/
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/docker-builder-cache-cleanup

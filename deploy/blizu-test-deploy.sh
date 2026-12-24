@@ -57,12 +57,20 @@ print("Compose project, services, immutable tags, and isolated test volume: OK")
 '
 
 PREVIOUS_VERSION=""
+PREVIOUS_IMAGE_PREFIX=""
 OLD_API_ID=$("${COMPOSE[@]}" ps -q api || true)
-if [ -n "$OLD_API_ID" ]; then
-  OLD_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$OLD_API_ID" 2>/dev/null || true)
-  OLD_TAG="${OLD_IMAGE##*:}"
-  if [[ "$OLD_TAG" =~ ^[0-9a-f]{40}$ ]]; then
-    PREVIOUS_VERSION="$OLD_TAG"
+OLD_WEB_ID=$("${COMPOSE[@]}" ps -q web || true)
+if [ -n "$OLD_API_ID" ] && [ -n "$OLD_WEB_ID" ]; then
+  OLD_API_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$OLD_API_ID" 2>/dev/null || true)
+  OLD_WEB_IMAGE=$(docker inspect --format '{{.Config.Image}}' "$OLD_WEB_ID" 2>/dev/null || true)
+  OLD_API_TAG="${OLD_API_IMAGE##*:}"
+  OLD_WEB_TAG="${OLD_WEB_IMAGE##*:}"
+  OLD_API_PREFIX="${OLD_API_IMAGE%-api:*}"
+  OLD_WEB_PREFIX="${OLD_WEB_IMAGE%-web:*}"
+  if [ -n "$OLD_API_TAG" ] && [ "$OLD_API_TAG" = "$OLD_WEB_TAG" ] \
+    && [ -n "$OLD_API_PREFIX" ] && [ "$OLD_API_PREFIX" = "$OLD_WEB_PREFIX" ]; then
+    PREVIOUS_VERSION="$OLD_API_TAG"
+    PREVIOUS_IMAGE_PREFIX="$OLD_API_PREFIX"
   fi
 fi
 
@@ -72,11 +80,15 @@ unset GHCR_TOKEN
 
 rollback() {
   local version="$1"
-  [ -n "$version" ] || return 1
-  echo "Attempting rollback to $version..."
+  local image_prefix="$2"
+  [ -n "$version" ] && [ -n "$image_prefix" ] || return 1
+  echo "Attempting rollback to $image_prefix:$version..."
   export BLIZU_VERSION="$version"
-  "${COMPOSE[@]}" pull api web
-  "${COMPOSE[@]}" up -d --no-build api web
+  export BLIZU_IMAGE_PREFIX="$image_prefix"
+  if [ "$image_prefix" = "ghcr.io/6er6avi-spec/blizu" ]; then
+    "${COMPOSE[@]}" pull api web
+  fi
+  "${COMPOSE[@]}" up -d --no-build --pull never api web
   wait_for_api
 }
 
@@ -106,10 +118,10 @@ if ! "${COMPOSE[@]}" pull api web; then
 fi
 
 echo "Starting Blizu Test from prebuilt images..."
-if ! "${COMPOSE[@]}" up -d --no-build api web || ! wait_for_api; then
+if ! "${COMPOSE[@]}" up -d --no-build --pull never api web || ! wait_for_api; then
   echo "ERROR: new API did not become healthy."
   if [ -n "$PREVIOUS_VERSION" ]; then
-    if rollback "$PREVIOUS_VERSION"; then
+    if rollback "$PREVIOUS_VERSION" "$PREVIOUS_IMAGE_PREFIX"; then
       echo "Rollback to $PREVIOUS_VERSION succeeded."
     else
       echo "CRITICAL: automatic rollback failed; inspect Blizu Test containers."
@@ -123,9 +135,13 @@ fi
 
 printf '%s\n' "$VERSION" > "$STATE_DIR/current-version.tmp"
 mv "$STATE_DIR/current-version.tmp" "$STATE_DIR/current-version"
-if [ -n "$PREVIOUS_VERSION" ]; then
+printf '%s\n' "ghcr.io/6er6avi-spec/blizu" > "$STATE_DIR/current-image-prefix.tmp"
+mv "$STATE_DIR/current-image-prefix.tmp" "$STATE_DIR/current-image-prefix"
+if [ -n "$PREVIOUS_VERSION" ] && [ -n "$PREVIOUS_IMAGE_PREFIX" ]; then
   printf '%s\n' "$PREVIOUS_VERSION" > "$STATE_DIR/previous-version.tmp"
   mv "$STATE_DIR/previous-version.tmp" "$STATE_DIR/previous-version"
+  printf '%s\n' "$PREVIOUS_IMAGE_PREFIX" > "$STATE_DIR/previous-image-prefix.tmp"
+  mv "$STATE_DIR/previous-image-prefix.tmp" "$STATE_DIR/previous-image-prefix"
 fi
 
 # Remove only older Blizu Test image tags; keep the running and one-step rollback versions.
@@ -144,5 +160,5 @@ git log -1 --oneline
 "${COMPOSE[@]}" ps
 echo "Deployed image version: $VERSION"
 if [ -n "$PREVIOUS_VERSION" ]; then
-  echo "Previous image version kept for rollback: $PREVIOUS_VERSION"
+  echo "Previous image kept for rollback: $PREVIOUS_IMAGE_PREFIX:$PREVIOUS_VERSION"
 fi
