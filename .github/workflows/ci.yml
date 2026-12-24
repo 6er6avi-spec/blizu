@@ -7,7 +7,6 @@ on:
   pull_request:
     branches:
       - Test
-  # Pushes to Test run these checks from deploy-test.yml, before the deployment.
   workflow_call:
 
 permissions:
@@ -18,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.18.0"
           cache: npm
