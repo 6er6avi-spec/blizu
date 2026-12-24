@@ -425,7 +425,7 @@ test("pasted conversation images are stored privately and delivered to the recip
       "SELECT fileName FROM conversation_message_attachments WHERE messageId=?",
       message!.id,
     );
-    assert.ok(attachment?.fileName.endsWith(".webp"));
+    assert.ok(attachment?.fileName.endsWith(".jpg"));
     assert.equal(store.get<{ status: string; telegramMessageId: number }>(
       "SELECT status,telegramMessageId FROM telegram_outbound_deliveries WHERE messageId=?",
       message!.id,
