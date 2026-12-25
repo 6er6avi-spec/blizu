@@ -293,7 +293,7 @@ export function registerMessengerInterestRoutes(
             `Дата: ${at}`,
             "",
             "Пользователь дал согласие на передачу данных администратору и отправку письма.",
-          ].join("\\n"),
+          ].join("\n"),
         );
         store.run("UPDATE auth_provider_interest_requests SET notifiedAt=? WHERE id=?", now(), saved.id);
         notificationSent = true;
