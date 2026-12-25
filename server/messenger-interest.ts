@@ -104,7 +104,6 @@ export function registerMessengerInterestRoutes(
       });
     } catch (error) {
       store.logError(error, {
-        action: "messenger.interest.visitor.email",
         result: "failed",
         reason: "Заявка сохранена, но уведомление администратору не отправлено",
       });
