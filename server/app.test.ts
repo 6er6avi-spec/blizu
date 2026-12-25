@@ -206,6 +206,46 @@ test("passwordless email code is hashed, expires and can only be used once", asy
   }
 });
 
+test("passwordless email code enforces resend cooldown, attempt limit and delivery failure cleanup", async () => {
+  const sent: { email: string; code: string }[] = [];
+  let failDelivery = false;
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-pepper",
+    sendEmailCode: async (email, code) => {
+      if (failDelivery) throw new Error("simulated mail provider failure");
+      sent.push({ email, code });
+    },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "limits@example.com";
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    await agent.post("/api/auth/email/start").send({ email }).expect(429);
+
+    for (let attempt = 0; attempt < 5; attempt++)
+      await agent.post("/api/auth/email/verify")
+        .send({ email, code: "000000" }).expect(401);
+    assert.equal(
+      f.store.get("SELECT email FROM email_login_codes WHERE email=?", email),
+      undefined,
+    );
+
+    failDelivery = true;
+    await agent.post("/api/auth/email/start")
+      .send({ email: "delivery-failure@example.com" }).expect(503);
+    assert.equal(
+      f.store.get(
+        "SELECT email FROM email_login_codes WHERE email=?",
+        "delivery-failure@example.com",
+      ),
+      undefined,
+    );
+    assert.equal(sent.length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("Telegram login creates a verified account and can link to an authenticated account", async () => {
   const botToken = "123456:blizu-test-token";
   const f = fixture(true, true, undefined, false, {
