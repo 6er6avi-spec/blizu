@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, QrCode, Send } from "lucide-react";
 import { encode } from "uqr";
-import { api, json, useUiText } from "../lib";
+import { api, json, useToast, useUiText } from "../lib";
 import { FormError } from "./ui";
 import { useTelegramChatStatus, useTelegramConnect } from "./ProfileEditor";
 import { isPhoneOrTablet } from "./TelegramAppLogin";
@@ -29,7 +29,25 @@ function QrImage({ value, label }: { value: string; label: string }) {
 // official provider credentials and webhook endpoints are configured.
 export function TelegramBotLink() {
   const tr = useUiText();
+  const toast = useToast();
   const [qrOpen, setQrOpen] = useState(false);
+  const [consent, setConsent] = useState({ viber: false, whatsapp: false });
+  const [interestPending, setInterestPending] = useState<"viber" | "whatsapp" | null>(null);
+  const [requested, setRequested] = useState({ viber: false, whatsapp: false });
+  const requestInterest = async (channel: "viber" | "whatsapp") => {
+    setInterestPending(channel);
+    try {
+      const result = await api<{ message: string; duplicate: boolean; notificationSent: boolean }>("/messaging/interest", {
+        method: "POST", body: json({ channel, consent: true }),
+      });
+      setRequested((current) => ({ ...current, [channel]: true }));
+      toast(tr(result.message), "success");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setInterestPending(null);
+    }
+  };
   const status = useTelegramChatStatus({ watch: qrOpen });
   const { connect, pending } = useTelegramConnect();
   const connected = !!status.data?.connected;
@@ -87,24 +105,29 @@ export function TelegramBotLink() {
       <section className="telegram-bot-link glass-panel" aria-label={tr("Другие мессенджеры")}>
         <div className="telegram-bot-link-text">
           <strong>{tr("Другие мессенджеры")}</strong>
-          <span>{tr("Подготовили места для подключения. Сейчас эти каналы ещё не передают сообщения.")}</span>
+          <span>{tr("Подключение пока в разработке. Оставьте заявку — мы сообщим, когда канал заработает.")}</span>
         </div>
         <div className="telegram-bot-link-actions">
-          <div className="telegram-bot-link-text">
-            <strong><MessageCircle size={16} aria-hidden="true" /> Viber</strong>
-            <span>{tr("Подключение будет доступно после настройки интеграции.")}</span>
-            <button type="button" className="button secondary" disabled aria-disabled="true">
-              {tr("Скоро")}
-            </button>
-          </div>
-          <div className="telegram-bot-link-text">
-            <strong><MessageCircle size={16} aria-hidden="true" /> WhatsApp</strong>
-            <span>{tr("Подключение через официальный WhatsApp Business API — позже.")}</span>
-            <button type="button" className="button secondary" disabled aria-disabled="true">
-              {tr("Скоро")}
-            </button>
-          </div>
+          {(["viber", "whatsapp"] as const).map((channel) => {
+            const label = channel === "viber" ? "Viber" : "WhatsApp";
+            return (
+              <div className="telegram-bot-link-text" key={channel}>
+                <strong><MessageCircle size={16} aria-hidden="true" /> {label}</strong>
+                <span>{tr("Запросите подключение, и команда Blizu свяжется с вами, когда появится возможность.")}</span>
+                <label className="profile-publication">
+                  <input type="checkbox" checked={consent[channel]} disabled={requested[channel] || interestPending === channel}
+                    onChange={(event) => setConsent((current) => ({ ...current, [channel]: event.target.checked }))} />
+                  <span><small>{tr("Согласен передать мой контакт администраторам Blizu для связи по этому запросу.")}</small></span>
+                </label>
+                <button type="button" className="button secondary" disabled={!consent[channel] || requested[channel] || interestPending !== null}
+                  onClick={() => void requestInterest(channel)}>
+                  {requested[channel] ? tr("Заявка отправлена") : interestPending === channel ? tr("Отправляем…") : tr("Запросить подключение")}
+                </button>
+              </div>
+            );
+          })}
         </div>
+        <small>{tr("Для связи используется контакт, указанный в вашем профиле Blizu, или email аккаунта.")}</small>
       </section>
     </>
   );
