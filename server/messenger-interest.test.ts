@@ -35,7 +35,7 @@ test("anonymous login-page request requires name, contact and explicit consent, 
     const endpoint = request(f.app).post("/api/messaging/interest/visitor");
     await endpoint.send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: false }).expect(400);
     await request(f.app).post("/api/messaging/interest/visitor")
-      .send({ channel: "whatsapp", name: "Иван", consent: true, contact: "@ivan" }).expect(400);
+      .send({ channel: "whatsapp", name: "Иван", consent: true }).expect(400);
     await request(f.app).post("/api/messaging/interest/visitor")
       .send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: true }).expect(201);
     assert.equal(sent.length, 1);
