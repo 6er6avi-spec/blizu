@@ -22,25 +22,25 @@ const SLIDE_DURATION = 7200;
 const TRANSITION_DURATION = 1600;
 const slides = [
   {
-    image: "/images/kotor.jpg",
+    image: "/images/kotor.webp",
     focalX: 0.5,
     location: "Котор",
     alt: "Терракотовые крыши Котора на берегу Бока-Которского залива",
   },
   {
-    image: "/images/sveti-stefan.jpg",
+    image: "/images/sveti-stefan.webp",
     focalX: 0,
     location: "Свети-Стефан",
     alt: "Остров Свети-Стефан и бирюзовое Адриатическое море",
   },
   {
-    image: "/images/perast.jpg",
+    image: "/images/perast.webp",
     focalX: 0.5,
     location: "Пераст",
     alt: "Каменные дома и колокольня Пераста у подножия гор",
   },
   {
-    image: "/images/durmitor.jpg",
+    image: "/images/durmitor.webp",
     focalX: 0.5,
     location: "Дурмитор",
     alt: "Отражение гор и леса в зелёной воде Чёрного озера в Дурмиторе",
