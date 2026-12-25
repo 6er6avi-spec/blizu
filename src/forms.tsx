@@ -380,7 +380,7 @@ export function AuthModal({
           </Field>
           <label className="profile-publication">
             <input type="checkbox" checked={visitorConsent} onChange={(event) => setVisitorConsent(event.target.checked)} />
-            <span><small>{tr("Я согласен(на) передать указанные данные администратору Blizu и получить письмо по этому запросу.")}</small></span>
+            <span><small>{tr("Я согласен(на) передать указанные данные администратору Blizu для отправки ему письма по этому запросу.")}</small></span>
           </label>
         </div>
         <div className="telegram-bot-link-actions">
