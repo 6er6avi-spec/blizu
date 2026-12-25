@@ -22,6 +22,7 @@ export function registerMessengerInterestRoutes(
       userName TEXT NOT NULL,
       userEmail TEXT NOT NULL,
       userContact TEXT NOT NULL,
+      userMessage TEXT NOT NULL DEFAULT '',
       consentAt TEXT NOT NULL,
       createdAt TEXT NOT NULL,
       notifiedAt TEXT,
@@ -48,6 +49,12 @@ export function registerMessengerInterestRoutes(
     store.db.exec("ALTER TABLE messenger_interest_visitors ADD COLUMN visitorMessage TEXT NOT NULL DEFAULT ''");
   } catch {
     // The column already exists on databases created with the updated schema.
+  }
+
+  try {
+    store.db.exec("ALTER TABLE messenger_interest_requests ADD COLUMN userMessage TEXT NOT NULL DEFAULT ''");
+  } catch {
+    // Existing databases already have the column.
   }
 
   const visitorLimiter = rateLimit({
@@ -132,11 +139,13 @@ export function registerMessengerInterestRoutes(
   });
 
   app.post("/api/messaging/interest", limiter, requireUser, async (req: AuthRequest, res) => {
-    const body = req.body as { channel?: unknown; consent?: unknown };
+    const body = req.body as { channel?: unknown; message?: unknown; consent?: unknown };
     if (body?.channel !== "viber" && body?.channel !== "whatsapp")
       throw new HttpError(400, "Выберите Viber или WhatsApp.");
+    if (typeof body.message !== "string" || body.message.trim().length < 2 || body.message.trim().length > 1000)
+      throw new HttpError(400, "Добавьте сообщение администратору (от 2 до 1000 символов).");
     if (body.consent !== true)
-      throw new HttpError(400, "Для отправки заявки необходимо согласие на передачу контакта.");
+      throw new HttpError(400, "Для отправки заявки необходимо согласие на передачу данных администратору.");
 
     const user = store.get<{ name: string; email: string; contact: string }>(
       "SELECT name,email,contact FROM users WHERE id=?",
@@ -148,13 +157,14 @@ export function registerMessengerInterestRoutes(
     if (!contact || /@(telegram\.invalid|[^@]+\.invalid|[^@]+\.local)$/i.test(contact) && contact === email)
       throw new HttpError(400, "Добавьте контакт в профиле Blizu, чтобы администратор мог с вами связаться.");
 
+    const userMessage = body.message.trim();
     const at = now();
     const id = randomUUID();
     const inserted = store.run(
       `INSERT OR IGNORE INTO messenger_interest_requests
-       (id,userId,channel,userName,userEmail,userContact,consentAt,createdAt)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      id, req.user!.id, body.channel, user.name, email, contact, at, at,
+       (id,userId,channel,userName,userEmail,userContact,userMessage,consentAt,createdAt)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      id, req.user!.id, body.channel, user.name, email, contact, userMessage, at, at,
     );
     const request = store.get<{ id: string; notifiedAt: string | null }>(
       "SELECT id,notifiedAt FROM messenger_interest_requests WHERE userId=? AND channel=?",
