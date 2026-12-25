@@ -27,6 +27,7 @@ const sendConversationEmail =
   process.env.RESEND_API_KEY && process.env.EMAIL_FROM
     ? createResendConversationEmailSender(process.env.RESEND_API_KEY, process.env.EMAIL_FROM)
     : undefined;
+const sendMessengerInterestEmail = sendConversationEmail;
 const { app, store, checkStaleOrders } = createApp({
   production,
   demo:
@@ -42,6 +43,8 @@ const { app, store, checkStaleOrders } = createApp({
   charterVersion: process.env.CHARTER_VERSION ?? "2026-12-15",
   emailCodePepper: process.env.AUTH_CODE_PEPPER,
   sendEmailCode,
+  sendMessengerInterestEmail,
+  messengerInterestEmail: process.env.MESSENGER_INTEREST_EMAIL || "cap7goo@gmail.com",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
   telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME,
   telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET,
