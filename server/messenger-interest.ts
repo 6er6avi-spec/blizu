@@ -298,7 +298,7 @@ export function registerMessengerInterestRoutes(
         store.run("UPDATE auth_provider_interest_requests SET notifiedAt=? WHERE id=?", now(), saved.id);
         notificationSent = true;
       } catch (error) {
-        store.logError(error, { action: "auth.provider-interest.email", result: "failed" });
+        store.logError(error, { action: "server.error", result: "failed" });
       }
     }
     res.status(inserted.changes ? 201 : 200).json({
