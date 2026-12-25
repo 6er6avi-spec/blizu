@@ -195,6 +195,7 @@ function EmailMessagePreferences() {
 function LinkedAccounts() {
   const tr = useUiText();
   const toast = useToast();
+  const client = useQueryClient();
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const providers = useQuery({
     queryKey: ["auth-providers"],
@@ -243,7 +244,15 @@ function LinkedAccounts() {
       {active.includes("telegram") ? (
         <span>{tr("Вход через Telegram включён")}</span>
       ) : providers.data.telegram && providers.data.telegramBotUsername ? (
-        <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} />
+        <TelegramLoginWidget
+          linking
+          botUsername={providers.data.telegramBotUsername}
+          onSuccess={() => {
+            // The connection for messages is made together with the login.
+            for (const key of ["auth-identities", "telegram-chat-link"]) void client.invalidateQueries({ queryKey: [key] });
+            toast(tr("Способ входа успешно подключён."), "success");
+          }}
+        />
       ) : null}
     </div>
   );

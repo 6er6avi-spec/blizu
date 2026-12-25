@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { Store } from "./db.js";
+import { createTelegramLoginTable } from "./telegram-app-login.js";
 
 type Sent = { chat_id: string; text: string; reply_markup?: { inline_keyboard: { text: string; url: string }[][] } };
 
@@ -75,7 +76,7 @@ test("PM-83: the bot's button signs in once and later logins open the same accou
     assert.equal(await me(phone), null, "pressing Start alone does not sign the site in");
     assert.deepEqual(
       (await phone.post("/api/auth/telegram/app/preview").send({ token: proof.token }).expect(200)).body,
-      { name: "Мария", sameBrowser: true },
+      { name: "Мария", linking: false, sameBrowser: true },
     );
     await phone.post("/api/auth/telegram/app/finish").send({ token: proof.token }).expect(200);
     const first = await me(phone);
@@ -158,13 +159,92 @@ test("PM-83: used and expired links do not work", () =>
     assert.equal(await me(phone), null);
   }));
 
-test("PM-83: no app login without the bot webhook or for a signed-in user", async () => {
-  await withBot(async ({ app }) => {
-    const member = request.agent(app);
-    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
-    assert.equal((await member.post("/api/auth/telegram/prepare").send({}).expect(200)).body.appUrl, null);
-  });
+test("PM-83: no app login without the bot webhook", async () => {
   await withBot(async ({ app }) => {
     assert.equal((await request(app).post("/api/auth/telegram/prepare").send({}).expect(200)).body.appUrl, null);
   }, "");
+});
+
+const member = async (app: ReturnType<typeof createApp>["app"], role = "customer") => {
+  const browser = request.agent(app);
+  await browser.post("/api/auth/demo").send({ role }).expect(200);
+  return browser;
+};
+const providers = async (browser: ReturnType<typeof request.agent>) =>
+  (await browser.get("/api/auth/identities").expect(200)).body.providers;
+
+test("PM-86: a signed-in user adds Telegram through the app and then signs in with it", () =>
+  withBot(async ({ app, sent, begin, pressStart }) => {
+    const browser = await member(app);
+    const proof = (await pressStart(await begin(browser), 777020))!;
+    assert.match(sent.at(-1)!.text, /Привязка Telegram к Blizu/);
+    assert.equal(sent.at(-1)!.reply_markup!.inline_keyboard[0][0].text, "Привязать Telegram");
+    assert.deepEqual(await providers(browser), [], "pressing Start alone links nothing");
+    assert.equal((await browser.post("/api/auth/telegram/app/preview").send({ token: proof.token }).expect(200)).body.linking, true);
+    await browser.post("/api/auth/telegram/app/finish").send({ token: proof.token }).expect(200);
+    assert.deepEqual(await providers(browser), ["telegram"]);
+    assert.equal((await me(browser)).id, "demo-customer");
+    assert.equal((await browser.get("/api/messaging/telegram/status").expect(200)).body.connected, true);
+    await browser.post("/api/auth/telegram/app/finish").send({ token: proof.token }).expect(401);
+
+    const phone = request.agent(app);
+    const login = (await pressStart(await begin(phone), 777020))!;
+    assert.match(sent.at(-1)!.text, /Вход в Blizu/);
+    await phone.post("/api/auth/telegram/app/finish").send({ token: login.token }).expect(200);
+    assert.equal((await me(phone)).id, "demo-customer");
+  }));
+
+test("PM-86: the code links Telegram in the browser that started", () =>
+  withBot(async ({ app, begin, pressStart }) => {
+    const browser = await member(app);
+    const proof = (await pressStart(await begin(browser), 777021))!;
+    await browser.post("/api/auth/telegram/app/finish").send({ code: proof.code }).expect(200);
+    assert.deepEqual(await providers(browser), ["telegram"]);
+  }));
+
+test("PM-86: a link sent to someone else does not add their Telegram to the sender's account", () =>
+  withBot(async ({ app, store, begin, pressStart }) => {
+    const attacker = await member(app);
+    const proof = (await pressStart(await begin(attacker), 777022, "Жертва"))!;
+    // The victim opens the bot's button: signed out, and signed in to their own account.
+    const signedOut = request.agent(app);
+    const victim = await member(app, "provider");
+    for (const browser of [signedOut, victim]) {
+      await browser.post("/api/auth/telegram/app/preview").send({ token: proof.token }).expect(403);
+      await browser.post("/api/auth/telegram/app/finish").send({ token: proof.token }).expect(403);
+    }
+    assert.equal(await me(signedOut), null);
+    assert.equal(store.get<{ n: number }>("SELECT COUNT(*) n FROM auth_identities WHERE provider='telegram'")!.n, 0);
+
+    // Leaving the account cancels the linking in the same browser too.
+    await attacker.post("/api/auth/logout").send({}).expect(200);
+    await attacker.post("/api/auth/telegram/app/finish").send({ code: proof.code }).expect(403);
+    assert.equal(await me(attacker), null);
+  }));
+
+test("PM-86: a Telegram account belongs to one Blizu account only", () =>
+  withBot(async ({ app, begin, pressStart }) => {
+    const owner = await member(app);
+    const finish = async (browser: typeof owner, telegramId: number, status: number) => {
+      const { token } = (await pressStart(await begin(browser), telegramId))!;
+      return browser.post("/api/auth/telegram/app/finish").send({ token }).expect(status);
+    };
+    await finish(owner, 777023, 200);
+    const other = await member(app, "provider");
+    const taken = await finish(other, 777023, 409);
+    assert.match(taken.body.error, /уже привязан к другому аккаунту/);
+    const second = await finish(owner, 777024, 409);
+    assert.match(second.body.error, /уже привязан другой Telegram/);
+    assert.deepEqual(await providers(other), []);
+  }));
+
+test("PM-86: the table made before linking gets the new column", () => {
+  const store = new Store(":memory:");
+  store.db.exec(`CREATE TABLE telegram_login_requests (startHash TEXT PRIMARY KEY, browserHash TEXT NOT NULL,
+    telegramUserId TEXT, name TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', linkHash TEXT UNIQUE,
+    codeHash TEXT, attempts INTEGER NOT NULL DEFAULT 0, expiresAt TEXT NOT NULL, createdAt TEXT NOT NULL)`);
+  createTelegramLoginTable(store);
+  createTelegramLoginTable(store);
+  assert.ok(store.all<{ name: string }>("PRAGMA table_info(telegram_login_requests)").some((column) => column.name === "userId"));
+  store.db.close();
 });

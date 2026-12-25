@@ -798,6 +798,15 @@ QR-код для входа в бота|QR code that opens the bot|QR kod koji o
 Если это не ваше имя, закройте страницу.|If this is not your name, close the page.|Ako ovo nije vaše ime, zatvorite stranicu.
 Ссылка для входа устарела или уже использована. Начните вход заново.|The sign-in link has expired or was already used. Start again.|Link za prijavu je istekao ili je već iskorišćen. Počnite ponovo.
 Код не подошёл или устарел. Проверьте код или начните вход заново.|The code is wrong or has expired. Check the code or start again.|Kod nije ispravan ili je istekao. Provjerite kod ili počnite ponovo.
+Этот Telegram уже привязан к другому аккаунту.|This Telegram is already linked to another account.|Ovaj Telegram je već povezan s drugim nalogom.
+К аккаунту уже привязан другой Telegram.|Another Telegram is already linked to this account.|S ovim nalogom je već povezan drugi Telegram.
+Привязать Telegram|Link Telegram|Povežite Telegram
+В боте нажмите «Начать», затем «Привязать Telegram». Если сайт откроется в другом браузере, введите здесь код от бота.|In the bot, press Start, then “Привязать Telegram”. If the site opens in another browser, enter the code from the bot here.|U botu pritisnite Start, zatim „Привязать Telegram“. Ako se sajt otvori u drugom pregledaču, ovdje unesite kod koji je poslao bot.
+Привязать по коду|Link with the code|Povežite kodom
+Подтвердите по номеру телефона.|Confirm with your phone number.|Potvrdite brojem telefona.
+Привязка Telegram|Linking Telegram|Povezivanje Telegrama
+Вы привязываете Telegram к своему аккаунту Blizu: {0}.|You are linking Telegram to your Blizu account: {0}.|Povezujete Telegram sa svojim Blizu nalogom: {0}.
+Чтобы привязать Telegram, откройте ссылку в браузере, где вы вошли в свой аккаунт Blizu, или введите там код от бота.|To link Telegram, open the link in the browser where you are signed in to your Blizu account, or enter the code from the bot there.|Da povežete Telegram, otvorite link u pregledaču u kojem ste prijavljeni na svoj Blizu nalog ili tamo unesite kod od bota.
 Вход через Telegram включён|Telegram sign-in is on|Prijava putem Telegrama je uključena
 Сообщения в Telegram|Messages in Telegram|Poruke na Telegramu
 Проверяем подключение…|Checking connection…|Provjera povezivanja…

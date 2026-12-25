@@ -529,8 +529,8 @@ export function createApp(options: AppOptions = {}) {
       botUsername: telegramBotUsername,
       authUrl: appOrigin + "/api/auth/telegram/callback?state=" + encodeURIComponent(state),
       // Needs the bot webhook, because the bot answers in the chat.
-      appUrl: !req.user && options.telegramWebhookSecret
-        ? createTelegramLoginUrl(store, telegramBotUsername, state)
+      appUrl: options.telegramWebhookSecret
+        ? createTelegramLoginUrl(store, telegramBotUsername, state, req.user?.id)
         : null,
     });
   });
@@ -558,34 +558,39 @@ export function createApp(options: AppOptions = {}) {
     } catch (error) {
       throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.", error);
     }
-    const linked = store.get<{ userId: string }>(
-      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
-      identity.id,
-    );
     if (pending.userId) {
       if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
         throw new HttpError(401, "Для привязки Telegram войдите в исходный аккаунт.");
-      if (linked && linked.userId !== pending.userId)
-        throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
-      const currentTelegram = store.get<{ providerUserId: string }>(
-        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='telegram'",
-        pending.userId,
-      );
-      if (currentTelegram && currentTelegram.providerUserId !== identity.id)
-        throw new HttpError(409, "К аккаунту уже привязан другой Telegram.");
-      store.run(
-        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
-        identity.id,
-        pending.userId,
-        now(),
-      );
-      // The profile opened next shows the connection, so wait for the result here.
-      await linkTelegramChatOnLogin(store, telegramBotToken, pending.userId, identity.id, identity.username);
+      await addTelegramToAccount(pending.userId, identity);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     await signInWithTelegram(res, identity);
     res.redirect(appOrigin);
   });
+  // Adds Telegram as one more way to sign in to an existing account.
+  async function addTelegramToAccount(userId: string, identity: TelegramIdentity) {
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
+    if (linked && linked.userId !== userId)
+      throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
+    const currentTelegram = store.get<{ providerUserId: string }>(
+      "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='telegram'",
+      userId,
+    );
+    if (currentTelegram && currentTelegram.providerUserId !== identity.id)
+      throw new HttpError(409, "К аккаунту уже привязан другой Telegram.");
+    store.run(
+      "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+      identity.id,
+      userId,
+      now(),
+    );
+    store.log({ action: "telegram.login", userId, reason: "Telegram привязан к аккаунту как способ входа" });
+    // The profile opened next shows the connection, so wait for the result here.
+    await linkTelegramChatOnLogin(store, telegramBotToken, userId, identity.id, identity.username);
+  }
   // Both Telegram logins end here, so the same Telegram account always opens the same Blizu account.
   async function signInWithTelegram(res: Response, identity: TelegramIdentity) {
     const linked = store.get<{ userId: string }>(
@@ -627,23 +632,29 @@ export function createApp(options: AppOptions = {}) {
   }
   const telegramLoginToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
   const telegramLoginExpired = "Ссылка для входа устарела или уже использована. Начните вход заново.";
-  app.post("/api/auth/telegram/app/preview", authLimiter, (req, res) => {
+  app.post("/api/auth/telegram/app/preview", authLimiter, (req: AuthRequest, res) => {
     const token = telegramLoginToken.safeParse(req.body?.token);
-    const preview = token.success && previewTelegramLogin(store, token.data, req.cookies.blizu_telegram_state);
+    const preview = token.success && previewTelegramLogin(store, token.data, req.cookies.blizu_telegram_state, req.user?.id);
     if (!preview) throw new HttpError(401, telegramLoginExpired);
     res.json(preview);
   });
-  app.post("/api/auth/telegram/app/finish", authLimiter, async (req, res) => {
+  app.post("/api/auth/telegram/app/finish", authLimiter, async (req: AuthRequest, res) => {
     const token = telegramLoginToken.safeParse(req.body?.token);
     const code = z.string().regex(/^\d{6}$/).safeParse(req.body?.code);
-    const identity = token.success
-      ? takeTelegramLoginByLink(store, token.data)
+    const confirmed = token.success
+      ? takeTelegramLoginByLink(store, token.data, req.user?.id)
       : code.success
-        ? takeTelegramLoginByCode(store, code.data, req.cookies.blizu_telegram_state)
+        ? takeTelegramLoginByCode(store, code.data, req.cookies.blizu_telegram_state, req.user?.id)
         : null;
-    if (!identity)
+    if (!confirmed)
       throw new HttpError(401, token.success ? telegramLoginExpired : "Код не подошёл или устарел. Проверьте код или начните вход заново.");
-    const user = await signInWithTelegram(res, identity);
+    if (confirmed.linkUserId) {
+      if (!hasAcceptedCharter(confirmed.linkUserId))
+        throw new HttpError(428, "Сначала примите правила использования Blizu.");
+      await addTelegramToAccount(confirmed.linkUserId, confirmed.identity);
+      return res.json({ user: req.user });
+    }
+    const user = await signInWithTelegram(res, confirmed.identity);
     res.json({ user });
   });
   function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {

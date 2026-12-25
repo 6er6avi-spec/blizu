@@ -14,12 +14,14 @@ export function isPhoneOrTablet() {
 
 export function TelegramAppLogin({
   url,
+  linking,
   onOpen,
   onSuccess,
   onNoApp,
   children,
 }: {
   url: string;
+  linking: boolean;
   onOpen: () => void;
   onSuccess: () => void;
   onNoApp: () => void;
@@ -38,8 +40,11 @@ export function TelegramAppLogin({
     let active = true;
     const check = () => {
       if (document.visibilityState === "hidden") return;
-      auth.resume().then((signedIn) => {
-        if (signedIn && active) onSuccess();
+      const done = linking
+        ? api<{ providers: string[] }>("/auth/identities").then(({ providers }) => providers.includes("telegram"))
+        : auth.resume();
+      done.then((ok) => {
+        if (ok && active) onSuccess();
       }, () => {});
     };
     window.addEventListener("focus", check);
@@ -62,7 +67,7 @@ export function TelegramAppLogin({
           onOpen();
         }}
       >
-        {tr("Войти через приложение Telegram")}
+        {linking ? tr("Привязать Telegram") : tr("Войти через приложение Telegram")}
       </a>
       {opened && (
         <form
@@ -72,7 +77,9 @@ export function TelegramAppLogin({
             setPending(true);
             setError("");
             try {
-              await auth.telegramAppLogin({ code });
+              // Linking keeps the same user, so the rest of the profile stays as it is.
+              if (linking) await api("/auth/telegram/app/finish", { method: "POST", body: json({ code }) });
+              else await auth.telegramAppLogin({ code });
               onSuccess();
             } catch (e) {
               setError((e as Error).message);
@@ -81,7 +88,9 @@ export function TelegramAppLogin({
           }}
         >
           <p role="status">
-            {tr("В боте нажмите «Начать», затем «Войти в Blizu». Если сайт откроется в другом браузере, а вы хотите войти здесь, введите код от бота.")}
+            {linking
+              ? tr("В боте нажмите «Начать», затем «Привязать Telegram». Если сайт откроется в другом браузере, введите здесь код от бота.")
+              : tr("В боте нажмите «Начать», затем «Войти в Blizu». Если сайт откроется в другом браузере, а вы хотите войти здесь, введите код от бота.")}
           </p>
           <Field label={tr("Код от бота")}>
             <input
@@ -98,14 +107,14 @@ export function TelegramAppLogin({
           </Field>
           <FormError message={error} />
           <button className="button secondary full" disabled={pending || code.length !== 6}>
-            {pending ? tr("Проверяем…") : tr("Войти по коду")}
+            {pending ? tr("Проверяем…") : linking ? tr("Привязать по коду") : tr("Войти по коду")}
           </button>
         </form>
       )}
       {children ? (
         <div className="telegram-app-login-fallback">
           <p>
-            <strong>{tr("Войдите по номеру телефона.")}</strong>
+            <strong>{linking ? tr("Подтвердите по номеру телефона.") : tr("Войдите по номеру телефона.")}</strong>
             <span>{tr("Кода не будет. Откройте Telegram и подтвердите вход.")}</span>
           </p>
           {children}
@@ -129,14 +138,15 @@ export function TelegramLoginPage() {
   const token = useLocation().hash.slice(1);
   const started = useRef(false);
   const [name, setName] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  async function finish() {
+  async function finish(link = linking) {
     setPending(true);
     try {
       await auth.telegramAppLogin({ token });
-      navigate("/", { replace: true });
+      navigate(link ? "/dashboard/profile?auth=linked" : "/", { replace: true });
     } catch (e) {
       setError((e as Error).message);
       setPending(false);
@@ -146,18 +156,22 @@ export function TelegramLoginPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    api<{ name: string; sameBrowser: boolean }>("/auth/telegram/app/preview", {
+    api<{ name: string; sameBrowser: boolean; linking: boolean }>("/auth/telegram/app/preview", {
       method: "POST",
       body: json({ token }),
     })
-      .then((preview) => (preview.sameBrowser ? finish() : setName(preview.name)))
+      .then((preview) => {
+        setLinking(preview.linking);
+        if (preview.sameBrowser) return finish(preview.linking);
+        setName(preview.name);
+      })
       .catch((e) => setError((e as Error).message));
   }, []);
 
   if (!error && name === null) return <Loading />;
   return (
     <div className="page-shell telegram-login-page">
-      <h1>{tr("Вход через Telegram")}</h1>
+      <h1>{linking ? tr("Привязка Telegram") : tr("Вход через Telegram")}</h1>
       {error ? (
         <>
           <FormError message={error} />
@@ -167,9 +181,9 @@ export function TelegramLoginPage() {
         </>
       ) : (
         <>
-          <p>{name ? tr("Вы входите в Blizu как {0}.", name) : tr("Вы входите в Blizu через Telegram.")}</p>
-          <button className="button primary" disabled={pending} onClick={finish}>
-            {pending ? tr("Подождите…") : tr("Войти")}
+          <p>{linking ? tr("Вы привязываете Telegram к своему аккаунту Blizu: {0}.", name || "Telegram") : name ? tr("Вы входите в Blizu как {0}.", name) : tr("Вы входите в Blizu через Telegram.")}</p>
+          <button className="button primary" disabled={pending} onClick={() => finish()}>
+            {pending ? tr("Подождите…") : linking ? tr("Привязать Telegram") : tr("Войти")}
             <ArrowRight size={17} />
           </button>
           <small>{tr("Если это не ваше имя, закройте страницу.")}</small>
