@@ -91,7 +91,7 @@ export function registerMessengerInterestRoutes(
       } catch (error) {
         store.logError(error, {
           userId: req.user!.id,
-          action: "messenger_interest.email",
+          action: "email.response",
           result: "failed",
           reason: "Заявка сохранена, но уведомление администраторам не отправлено",
         });
@@ -99,7 +99,7 @@ export function registerMessengerInterestRoutes(
     } else if (!request.notifiedAt) {
       store.log({
         userId: req.user!.id,
-        action: "messenger_interest.email",
+        action: "email.skip",
         result: "skipped",
         reason: "Почта администратора не настроена",
       });
