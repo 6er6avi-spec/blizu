@@ -361,6 +361,20 @@ export function AuthModal({
           )}
         </div>
       )}
+      <section className="telegram-bot-link glass-panel auth-messenger-placeholders" aria-label={tr("Другие мессенджеры")}>
+        <div className="telegram-bot-link-text">
+          <strong>{tr("Другие мессенджеры")}</strong>
+          <span>{tr("Подключение Viber и WhatsApp готовится. Эти каналы появятся в Blizu позже.")}</span>
+        </div>
+        <div className="telegram-bot-link-actions">
+          {(["Viber", "WhatsApp"] as const).map((channel) => (
+            <div className="telegram-bot-link-text auth-messenger-placeholder" key={channel}>
+              <strong>{channel}</strong>
+              <span>{tr("Скоро")}</span>
+            </div>
+          ))}
+        </div>
+      </section>
       {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
