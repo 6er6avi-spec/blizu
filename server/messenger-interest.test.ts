@@ -129,10 +129,12 @@ test("generic auth provider interest accepts only placeholder providers and emai
   const sent: { to: string; subject: string; text: string }[] = [];
   const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
   try {
-    const endpoint = request(f.app).post("/api/auth/provider-interest");
-    await endpoint.send({ provider: "google", name: "Иван", contact: "@ivan", consent: true }).expect(400);
-    await endpoint.send({ provider: "apple", name: "Иван", contact: "@ivan", consent: false }).expect(400);
-    await endpoint.send({ provider: "apple", name: "Иван", contact: "@ivan", message: "Нужен вход Apple ID", consent: true }).expect(201);
+    await request(f.app).post("/api/auth/provider-interest")
+      .send({ provider: "google", name: "Иван", contact: "@ivan", consent: true }).expect(400);
+    await request(f.app).post("/api/auth/provider-interest")
+      .send({ provider: "apple", name: "Иван", contact: "@ivan", consent: false }).expect(400);
+    await request(f.app).post("/api/auth/provider-interest")
+      .send({ provider: "apple", name: "Иван", contact: "@ivan", message: "Нужен вход Apple ID", consent: true }).expect(201);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "cap7goo@gmail.com");
     assert.match(sent[0].subject, /Apple ID/);
