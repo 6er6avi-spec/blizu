@@ -70,7 +70,7 @@ export function registerMessengerInterestRoutes(
     if (!request) throw new HttpError(500, "Не удалось сохранить заявку. Попробуйте ещё раз.");
 
     let notificationSent = !!request.notifiedAt;
-    if (inserted.changes && options.sendEmail && options.adminEmail) {
+    if (!request.notifiedAt && options.sendEmail && options.adminEmail) {
       const channel = body.channel === "viber" ? "Viber" : "WhatsApp";
       const subject = `Blizu: запрос подключения ${channel}`;
       const message = [
@@ -96,7 +96,7 @@ export function registerMessengerInterestRoutes(
           reason: "Заявка сохранена, но уведомление администраторам не отправлено",
         });
       }
-    } else if (inserted.changes) {
+    } else if (!request.notifiedAt) {
       store.log({
         userId: req.user!.id,
         action: "messenger_interest.email",
