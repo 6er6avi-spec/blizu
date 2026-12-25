@@ -160,7 +160,7 @@ test("signed-in auth provider interest uses account contact and deduplicates req
     assert.equal(response.body.notificationSent, true);
     assert.equal(sent.length, 1);
     assert.match(sent[0].subject, /WhatsApp/);
-    assert.match(sent[0].text, /Иван|Demo/);
+    assert.match(sent[0].text, /Имя: Анастасия/);
     assert.match(sent[0].text, /\+38267123456/);
     const duplicate = await agent.post("/api/auth/provider-interest")
       .send({ provider: "whatsapp", consent: true }).expect(200);
