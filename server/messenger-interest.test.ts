@@ -28,6 +28,44 @@ async function registeredAgent(app: ReturnType<typeof createApp>["app"], store: 
   return agent;
 }
 
+test("login-page messenger buttons notify the administrator without requiring login", async () => {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
+  try {
+    const response = await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "whatsapp" }).expect(201);
+    assert.equal(response.body.ok, true);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "cap7goo@gmail.com");
+    assert.match(sent[0].subject, /WhatsApp/);
+    assert.match(sent[0].text, /нажал кнопку WhatsApp/);
+    assert.match(sent[0].text, /не авторизован/);
+    assert.equal(
+      f.store.get<{ count: number }>("SELECT COUNT(*) count FROM messenger_interest_visitors WHERE channel='whatsapp'")?.count,
+      1,
+    );
+    assert.ok(
+      f.store.get<{ notifiedAt: string | null }>("SELECT notifiedAt FROM messenger_interest_visitors WHERE channel='whatsapp'")?.notifiedAt,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("login-page messenger button rejects invalid channels and retains the existing consent flow", async () => {
+  const f = fixture(async () => {});
+  try {
+    await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "telegram" }).expect(400);
+    assert.equal(
+      f.store.get<{ count: number }>("SELECT COUNT(*) count FROM messenger_interest_visitors")?.count,
+      0,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("messenger interest requires consent and emails the account contact to the administrator", async () => {
   const sent: { to: string; subject: string; text: string }[] = [];
   const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
