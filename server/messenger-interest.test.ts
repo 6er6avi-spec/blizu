@@ -28,6 +28,48 @@ async function registeredAgent(app: ReturnType<typeof createApp>["app"], store: 
   return agent;
 }
 
+test("anonymous login-page request requires name, contact and explicit consent, then emails admin", async () => {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
+  try {
+    const endpoint = request(f.app).post("/api/messaging/interest/visitor");
+    await endpoint.send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: false }).expect(400);
+    await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "whatsapp", name: "Иван", consent: true }).expect(400);
+    await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: true }).expect(201);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "cap7goo@gmail.com");
+    assert.match(sent[0].subject, /WhatsApp/);
+    assert.match(sent[0].text, /Имя: Иван/);
+    assert.match(sent[0].text, /Контакт для связи: @ivan/);
+    assert.match(sent[0].text, /дал согласие/i);
+    const saved = f.store.get<{visitorName:string;visitorContact:string;consentAt:string;notifiedAt:string|null}>(
+      "SELECT visitorName,visitorContact,consentAt,notifiedAt FROM messenger_interest_visitors WHERE channel='whatsapp'"
+    );
+    assert.equal(saved?.visitorName, "Иван");
+    assert.equal(saved?.visitorContact, "@ivan");
+    assert.ok(saved?.consentAt);
+    assert.ok(saved?.notifiedAt);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("login-page messenger button rejects invalid channels and retains the existing consent flow", async () => {
+  const f = fixture(async () => {});
+  try {
+    await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "telegram" }).expect(400);
+    assert.equal(
+      f.store.get<{ count: number }>("SELECT COUNT(*) count FROM messenger_interest_visitors")?.count,
+      0,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("messenger interest requires consent and emails the account contact to the administrator", async () => {
   const sent: { to: string; subject: string; text: string }[] = [];
   const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });

@@ -30,6 +30,87 @@ export function registerMessengerInterestRoutes(
     CREATE INDEX IF NOT EXISTS messenger_interest_created ON messenger_interest_requests(createdAt);
   `);
 
+  store.db.exec(`
+    CREATE TABLE IF NOT EXISTS messenger_interest_visitors (
+      id TEXT PRIMARY KEY,
+      channel TEXT NOT NULL CHECK(channel IN ('viber','whatsapp')),
+      visitorName TEXT NOT NULL,
+      visitorContact TEXT NOT NULL,
+      consentAt TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      notifiedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS messenger_interest_visitors_created ON messenger_interest_visitors(createdAt);
+  `);
+
+  const visitorLimiter = rateLimit({
+    windowMs: 60 * 60_000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Слишком много запросов. Попробуйте позже." },
+  });
+
+  app.post("/api/messaging/interest/visitor", visitorLimiter, async (req, res) => {
+    const body = req.body as {
+      channel?: unknown;
+      name?: unknown;
+      contact?: unknown;
+      consent?: unknown;
+    };
+    if (body?.channel !== "viber" && body?.channel !== "whatsapp")
+      throw new HttpError(400, "Выберите Viber или WhatsApp.");
+    if (typeof body.name !== "string" || body.name.trim().length < 2 || body.name.trim().length > 80)
+      throw new HttpError(400, "Укажите, как к вам обращаться (от 2 до 80 символов).");
+    if (typeof body.contact !== "string" || body.contact.trim().length < 3 || body.contact.trim().length > 150)
+      throw new HttpError(400, "Укажите контакт для связи: телефон, email или Telegram.");
+    if (body.consent !== true)
+      throw new HttpError(400, "Необходимо согласие на передачу контакта администратору и отправку письма.");
+
+    const visitorName = body.name.trim();
+    const visitorContact = body.contact.trim();
+    const channel = body.channel === "viber" ? "Viber" : "WhatsApp";
+    const at = now();
+    const id = randomUUID();
+    store.run(
+      "INSERT INTO messenger_interest_visitors (id,channel,visitorName,visitorContact,consentAt,createdAt) VALUES (?,?,?,?,?,?)",
+      id, body.channel, visitorName, visitorContact, at, at,
+    );
+
+    if (!options.sendEmail || !options.adminEmail) {
+      res.status(503).json({ error: "Запрос сохранён, но уведомление администратору не настроено." });
+      return;
+    }
+
+    try {
+      await options.sendEmail(
+        options.adminEmail,
+        `Blizu: запрос подключения ${channel}`,
+        [
+          `Посетитель запросил подключение ${channel} на экране входа Blizu.`,
+          "",
+          `Имя: ${visitorName}`,
+          `Контакт для связи: ${visitorContact}`,
+          `Канал: ${channel}`,
+          `Дата и время: ${at}`,
+          "",
+          "Посетитель дал согласие на передачу этих контактных данных администратору Blizu и отправку этого уведомления.",
+        ].join("\\n"),
+      );
+      store.run("UPDATE messenger_interest_visitors SET notifiedAt=? WHERE id=?", now(), id);
+      res.status(201).json({
+        ok: true,
+        message: `Заявка на подключение ${channel} отправлена администратору Blizu.`,
+      });
+    } catch (error) {
+      store.logError(error, {
+        result: "failed",
+        reason: "Заявка сохранена, но уведомление администратору не отправлено",
+      });
+      res.status(503).json({ error: "Не удалось отправить уведомление. Попробуйте позже." });
+    }
+  });
+
   const limiter = rateLimit({
     windowMs: 60 * 60_000,
     limit: 5,
