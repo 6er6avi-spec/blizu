@@ -91,7 +91,7 @@ jobs:
           ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
           fingerprint="$(ssh-keygen -lf "$HOME/.ssh/id_ed25519" | awk '{print $2}')"
           echo "Decoded deployment key fingerprint: $fingerprint"
-          printf '%s\\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Validate SSH target
