@@ -251,3 +251,36 @@
   border-color: #f0c9b8;
   background: #fff6f1;
 }
+
+
+.auth-provider-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #dce6dd;
+  border-radius: 13px;
+  background: #f7faf7;
+}
+.auth-provider-item > strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.auth-provider-item > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.auth-provider-item .button {
+  min-height: 40px;
+}
+.auth-provider-item .telegram-login-widget {
+  width: 100%;
+}
+.auth-provider-item .telegram-login-widget iframe {
+  max-width: 100%;
+}
+.auth-provider-item .telegram-app-login {
+  max-width: 100%;
+}

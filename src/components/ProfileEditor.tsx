@@ -6,7 +6,7 @@ import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { ErrorState, Field, FormError, Loading } from "./ui";
-import { TelegramLoginWidget } from "./TelegramLoginWidget";
+import { AuthProviders } from "./AuthProviders";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
@@ -45,8 +45,7 @@ export function ProfileEditor({ user }: { user: User }) {
             </span>
             <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
-          <LinkedAccounts />
-          <MessengerConnectionRequest />
+          <AuthProviders mode="profile" />
           <TelegramChatLink />
           <PasswordChange />
           <EmailMessagePreferences />
@@ -66,86 +65,6 @@ export function ProfileEditor({ user }: { user: User }) {
   );
 }
 
-
-function MessengerConnectionRequest() {
-  const tr = useUiText();
-  const toast = useToast();
-  const [channel, setChannel] = useState<"viber" | "whatsapp" | null>(null);
-  const [message, setMessage] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
-
-  if (sent) {
-    return (
-      <div className="profile-linked-auth" role="status">
-        <strong>{tr("Заявка принята")}</strong>
-        <span>{tr("Администратор получил вашу заявку и сможет связаться с вами.")}</span>
-        <button type="button" className="button secondary" onClick={() => {
-          setSent(false);
-          setChannel(null);
-          setMessage("");
-          setConsent(false);
-        }}>{tr("Закрыть")}</button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="profile-linked-auth">
-      <strong>{tr("Подключение Viber и WhatsApp")}</strong>
-      <span>{tr("Пока доступна заявка администратору. Реальное подключение мессенджера будет выполнено позже.")}</span>
-      {!channel ? (
-        <div className="profile-editor-actions">
-          <button type="button" className="button secondary" onClick={() => setChannel("viber")}>Viber</button>
-          <button type="button" className="button secondary" onClick={() => setChannel("whatsapp")}>WhatsApp</button>
-        </div>
-      ) : (
-        <form className="form-stack" onSubmit={async (event) => {
-          event.preventDefault();
-          if (pending || !consent) return;
-          setPending(true);
-          setError("");
-          try {
-            const result = await api<{ message: string }>("/messaging/interest", {
-              method: "POST",
-              body: json({ channel, message: message.trim(), consent }),
-            });
-            setSent(true);
-            toast(tr(result.message), "success");
-          } catch (submitError) {
-            setError((submitError as Error).message);
-          } finally {
-            setPending(false);
-          }
-        }}>
-          <strong>{tr("Заявка на подключение")} {channel === "viber" ? "Viber" : "WhatsApp"}</strong>
-          <Field label={tr("Сообщение администратору")}>
-            <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} minLength={2} maxLength={1000} required placeholder={tr("Напишите, что именно вы хотите подключить…")} />
-          </Field>
-          <label className="profile-publication">
-            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required />
-            <span><small>{tr("Я согласен(на) передать данные моего профиля и сообщение администратору Blizu для связи по этой заявке и отправить ему письмо.")}</small></span>
-          </label>
-          {error && <FormError message={error} />}
-          <div className="profile-editor-actions">
-            <button type="submit" className="button primary" disabled={pending || !consent || message.trim().length < 2}>
-              {pending ? tr("Отправляем…") : tr("Отправить заявку")}
-              <Send size={16} />
-            </button>
-            <button type="button" className="button secondary" disabled={pending} onClick={() => {
-              setChannel(null);
-              setMessage("");
-              setConsent(false);
-              setError("");
-            }}>{tr("Назад")}</button>
-          </div>
-        </form>
-      )}
-    </div>
-  );
-}
 
 function EmailMessagePreferences() {
   const tr = useUiText();
@@ -192,74 +111,6 @@ function EmailMessagePreferences() {
   );
 }
 
-function LinkedAccounts() {
-  const tr = useUiText();
-  const toast = useToast();
-  const client = useQueryClient();
-  const [linkingGoogle, setLinkingGoogle] = useState(false);
-  const providers = useQuery({
-    queryKey: ["auth-providers"],
-    queryFn: () => api<{
-      emailCode: boolean;
-      telegram: boolean;
-      telegramBotUsername: string | null;
-      google: boolean;
-    }>("/auth/providers"),
-    retry: false,
-  });
-  const linked = useQuery({
-    queryKey: ["auth-identities"],
-    queryFn: () => api<{ providers: string[] }>("/auth/identities"),
-    retry: false,
-  });
-  const active = linked.data?.providers ?? [];
-  if (!providers.data || linked.isPending || (!providers.data.google && !providers.data.telegram)) return null;
-  return (
-    <div className="profile-linked-auth">
-      <strong>{tr("Способы входа")}</strong>
-      {active.includes("google") ? (
-        <span>{tr("Google подключён")}</span>
-      ) : providers.data.google ? (
-        <button
-          type="button"
-          className="button secondary"
-          disabled={linkingGoogle}
-          onClick={async () => {
-            setLinkingGoogle(true);
-            try {
-              const result = await api<{ url: string }>("/auth/google/link", {
-                method: "POST",
-                body: json({}),
-              });
-              window.location.assign(result.url);
-            } catch (error) {
-              toast((error as Error).message, "error");
-              setLinkingGoogle(false);
-            }
-          }}
-        >
-          {linkingGoogle ? tr("Подключаем…") : tr("Привязать Google")}
-        </button>
-      ) : null}
-      {active.includes("telegram") ? (
-        <span>{tr("Вход через Telegram включён")}</span>
-      ) : providers.data.telegram && providers.data.telegramBotUsername ? (
-        <TelegramLoginWidget
-          linking
-          botUsername={providers.data.telegramBotUsername}
-          onSuccess={() => {
-            // The connection for messages is made together with the login.
-            for (const key of ["auth-identities", "telegram-chat-link"]) void client.invalidateQueries({ queryKey: [key] });
-            toast(tr("Способ входа успешно подключён."), "success");
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-
-// watch: the user is connecting on another device, so keep checking.
 export function useTelegramChatStatus({ watch = false } = {}) {
   return useQuery({
     queryKey: ["telegram-chat-link"],
