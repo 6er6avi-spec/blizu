@@ -89,7 +89,9 @@ jobs:
           printf '%s' "$BLIZU_TEST_SSH_KEY_B64" | base64 --decode > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
           ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
-          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          fingerprint="$(ssh-keygen -lf "$HOME/.ssh/id_ed25519" | awk '{print $2}')"
+          echo "Decoded deployment key fingerprint: $fingerprint"
+          printf '%s\\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Validate SSH target
