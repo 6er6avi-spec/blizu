@@ -34,6 +34,9 @@ export function registerMessengerInterestRoutes(
     CREATE TABLE IF NOT EXISTS messenger_interest_visitors (
       id TEXT PRIMARY KEY,
       channel TEXT NOT NULL CHECK(channel IN ('viber','whatsapp')),
+      visitorName TEXT NOT NULL,
+      visitorContact TEXT NOT NULL,
+      consentAt TEXT NOT NULL,
       createdAt TEXT NOT NULL,
       notifiedAt TEXT
     );
@@ -49,16 +52,29 @@ export function registerMessengerInterestRoutes(
   });
 
   app.post("/api/messaging/interest/visitor", visitorLimiter, async (req, res) => {
-    const body = req.body as { channel?: unknown };
+    const body = req.body as {
+      channel?: unknown;
+      name?: unknown;
+      contact?: unknown;
+      consent?: unknown;
+    };
     if (body?.channel !== "viber" && body?.channel !== "whatsapp")
       throw new HttpError(400, "Выберите Viber или WhatsApp.");
+    if (typeof body.name !== "string" || body.name.trim().length < 2 || body.name.trim().length > 80)
+      throw new HttpError(400, "Укажите, как к вам обращаться (от 2 до 80 символов).");
+    if (typeof body.contact !== "string" || body.contact.trim().length < 3 || body.contact.trim().length > 150)
+      throw new HttpError(400, "Укажите контакт для связи: телефон, email или Telegram.");
+    if (body.consent !== true)
+      throw new HttpError(400, "Необходимо согласие на передачу контакта администратору и отправку письма.");
 
+    const visitorName = body.name.trim();
+    const visitorContact = body.contact.trim();
     const channel = body.channel === "viber" ? "Viber" : "WhatsApp";
     const at = now();
     const id = randomUUID();
     store.run(
-      "INSERT INTO messenger_interest_visitors (id,channel,createdAt) VALUES (?,?,?)",
-      id, body.channel, at,
+      "INSERT INTO messenger_interest_visitors (id,channel,visitorName,visitorContact,consentAt,createdAt) VALUES (?,?,?,?,?,?)",
+      id, body.channel, visitorName, visitorContact, at, at,
     );
 
     if (!options.sendEmail || !options.adminEmail) {
@@ -69,24 +85,28 @@ export function registerMessengerInterestRoutes(
     try {
       await options.sendEmail(
         options.adminEmail,
-        `Blizu: интерес к подключению ${channel}`,
+        `Blizu: запрос подключения ${channel}`,
         [
-          `Посетитель нажал кнопку ${channel} на экране входа Blizu.`,
+          `Посетитель запросил подключение ${channel} на экране входа Blizu.`,
+          "",
+          `Имя: ${visitorName}`,
+          `Контакт для связи: ${visitorContact}`,
+          `Канал: ${channel}`,
           `Дата и время: ${at}`,
           "",
-          "Посетитель не авторизован, поэтому контактные данные не передавались.",
+          "Посетитель дал согласие на передачу этих контактных данных администратору Blizu и отправку этого уведомления.",
         ].join("\\n"),
       );
       store.run("UPDATE messenger_interest_visitors SET notifiedAt=? WHERE id=?", now(), id);
       res.status(201).json({
         ok: true,
-        message: `Уведомление о вашем интересе к ${channel} отправлено администратору Blizu.`,
+        message: `Заявка на подключение ${channel} отправлена администратору Blizu.`,
       });
     } catch (error) {
       store.logError(error, {
         action: "messenger.interest.visitor.email",
         result: "failed",
-        reason: "Нажатие на кнопку сохранено, но уведомление администратору не отправлено",
+        reason: "Заявка сохранена, но уведомление администратору не отправлено",
       });
       res.status(503).json({ error: "Не удалось отправить уведомление. Попробуйте позже." });
     }
