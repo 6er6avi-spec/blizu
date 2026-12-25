@@ -40,7 +40,7 @@ export function TelegramBotLink() {
       const result = await api<{ message: string; duplicate: boolean; notificationSent: boolean }>("/messaging/interest", {
         method: "POST", body: json({ channel, consent: true }),
       });
-      setRequested((current) => ({ ...current, [channel]: true }));
+      setRequested((current) => ({ ...current, [channel]: result.notificationSent }));
       toast(tr(result.message), "success");
     } catch (error) {
       toast((error as Error).message, "error");
