@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -46,29 +46,41 @@ import {
   type CreateKind,
   type CreatePreset,
 } from "./forms";
-import { ListingPage, OrderPage, RequestPage, RequestsPage } from "./pages";
-import { DeliveryPage } from "./DeliveryPage";
-import {
-  DashboardPage,
-  OrdersPage,
-  ProfilePage,
-  WorkspaceFrame,
-} from "./WorkspacePages";
-import { OrderHelpPage, PublicProviderPage } from "./PublicPages";
-import { ConversationsPage } from "./ConversationPages";
+
+
+
+
+
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
-import { DiscoverPage } from "./DiscoverPage";
+
 import { CompareTray } from "./components/CompareTray";
-import { TelegramLoginPage } from "./components/TelegramAppLogin";
+
 import { useMarket } from "./market-state";
 import { BrandSpark } from "./components/BrandIllustration";
-import { OperatorPage } from "./OperatorPage";
+
 import { useAvailableListings } from "./available-listings";
 import { ReportModal, type ReportTarget } from "./components/ReportButton";
 import { CityPicker } from "./components/CityPicker";
 import { DesktopNavigation } from "./components/DesktopNavigation";
-import { AssistantWidget } from "./AssistantPage";
+
 import { catalogCities, orderHelpPath } from "./market-copy";
+
+const DiscoverPage = lazy(() => import("./DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
+const DeliveryPage = lazy(() => import("./DeliveryPage").then((m) => ({ default: m.DeliveryPage })));
+const DashboardPage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.DashboardPage })));
+const OrdersPage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.OrdersPage })));
+const ProfilePage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.ProfilePage })));
+const WorkspaceFrame = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.WorkspaceFrame })));
+const OrderHelpPage = lazy(() => import("./PublicPages").then((m) => ({ default: m.OrderHelpPage })));
+const PublicProviderPage = lazy(() => import("./PublicPages").then((m) => ({ default: m.PublicProviderPage })));
+const ConversationsPage = lazy(() => import("./ConversationPages").then((m) => ({ default: m.ConversationsPage })));
+const ListingPage = lazy(() => import("./pages").then((m) => ({ default: m.ListingPage })));
+const OrderPage = lazy(() => import("./pages").then((m) => ({ default: m.OrderPage })));
+const RequestPage = lazy(() => import("./pages").then((m) => ({ default: m.RequestPage })));
+const RequestsPage = lazy(() => import("./pages").then((m) => ({ default: m.RequestsPage })));
+const TelegramLoginPage = lazy(() => import("./components/TelegramAppLogin").then((m) => ({ default: m.TelegramLoginPage })));
+const OperatorPage = lazy(() => import("./OperatorPage").then((m) => ({ default: m.OperatorPage })));
+const AssistantWidget = lazy(() => import("./AssistantPage").then((m) => ({ default: m.AssistantWidget })));
 export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 
 export default function App() {
@@ -574,6 +586,7 @@ export default function App() {
         )}
       </header>
       <main id="main-content" tabIndex={-1}>
+        <Suspense fallback={<Loading />}>
         <Routes>
           <Route
             path="/"
@@ -698,6 +711,7 @@ export default function App() {
             }
           />
         </Routes>
+        </Suspense>
       </main>
       <nav className="bottom-navigation" aria-label={t.mobileNav}>
         <NavLink to="/" end>
@@ -742,6 +756,7 @@ export default function App() {
       </nav>
       <CompareTray />
       {meta?.assistantEnabled && (
+        <Suspense fallback={null}>
         <AssistantWidget
           openOnLoad={location.state?.openAssistant === true}
           editDraft={(action) => {
@@ -753,6 +768,7 @@ export default function App() {
             }
           }}
         />
+        </Suspense>
       )}
       <footer className="site-footer">
         <div className="footer-main">
