@@ -123,3 +123,50 @@ test("messenger interest is retained when administrator email delivery fails", a
     f.cleanup();
   }
 });
+
+
+test("generic auth provider interest accepts only placeholder providers and emails the administrator", async () => {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
+  try {
+    const endpoint = request(f.app).post("/api/auth/provider-interest");
+    await endpoint.send({ provider: "google", name: "Иван", contact: "@ivan", consent: true }).expect(400);
+    await endpoint.send({ provider: "apple", name: "Иван", contact: "@ivan", consent: false }).expect(400);
+    await endpoint.send({ provider: "apple", name: "Иван", contact: "@ivan", message: "Нужен вход Apple ID", consent: true }).expect(201);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "cap7goo@gmail.com");
+    assert.match(sent[0].subject, /Apple ID/);
+    assert.match(sent[0].text, /Имя: Иван/);
+    assert.match(sent[0].text, /Контакт: @ivan/);
+    assert.match(sent[0].text, /Нужен вход Apple ID/);
+    assert.match(sent[0].text, /дал согласие/i);
+    assert.equal(
+      f.store.get<{ count: number }>("SELECT COUNT(*) count FROM auth_provider_interest_requests WHERE provider='apple'")?.count,
+      1,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("signed-in auth provider interest uses account contact and deduplicates requests", async () => {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
+  try {
+    const agent = await registeredAgent(f.app, f.store);
+    const response = await agent.post("/api/auth/provider-interest")
+      .send({ provider: "whatsapp", message: "Хочу вход через WhatsApp", consent: true }).expect(201);
+    assert.equal(response.body.ok, true);
+    assert.equal(response.body.notificationSent, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /WhatsApp/);
+    assert.match(sent[0].text, /Иван|Demo/);
+    assert.match(sent[0].text, /\+38267123456/);
+    const duplicate = await agent.post("/api/auth/provider-interest")
+      .send({ provider: "whatsapp", consent: true }).expect(200);
+    assert.equal(duplicate.body.duplicate, true);
+    assert.equal(sent.length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
