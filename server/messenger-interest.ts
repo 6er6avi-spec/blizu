@@ -36,12 +36,19 @@ export function registerMessengerInterestRoutes(
       channel TEXT NOT NULL CHECK(channel IN ('viber','whatsapp')),
       visitorName TEXT NOT NULL,
       visitorContact TEXT NOT NULL,
+      visitorMessage TEXT NOT NULL DEFAULT '',
       consentAt TEXT NOT NULL,
       createdAt TEXT NOT NULL,
       notifiedAt TEXT
     );
     CREATE INDEX IF NOT EXISTS messenger_interest_visitors_created ON messenger_interest_visitors(createdAt);
   `);
+
+  try {
+    store.db.exec("ALTER TABLE messenger_interest_visitors ADD COLUMN visitorMessage TEXT NOT NULL DEFAULT ''");
+  } catch {
+    // The column already exists on databases created with the updated schema.
+  }
 
   const visitorLimiter = rateLimit({
     windowMs: 60 * 60_000,
@@ -56,6 +63,7 @@ export function registerMessengerInterestRoutes(
       channel?: unknown;
       name?: unknown;
       contact?: unknown;
+      message?: unknown;
       consent?: unknown;
     };
     if (body?.channel !== "viber" && body?.channel !== "whatsapp")
@@ -64,17 +72,20 @@ export function registerMessengerInterestRoutes(
       throw new HttpError(400, "Укажите, как к вам обращаться (от 2 до 80 символов).");
     if (typeof body.contact !== "string" || body.contact.trim().length < 3 || body.contact.trim().length > 150)
       throw new HttpError(400, "Укажите контакт для связи: телефон, email или Telegram.");
+    if (typeof body.message !== "string" || body.message.trim().length < 2 || body.message.trim().length > 1000)
+      throw new HttpError(400, "Добавьте сообщение администратору (от 2 до 1000 символов).");
     if (body.consent !== true)
-      throw new HttpError(400, "Необходимо согласие на передачу контакта администратору и отправку письма.");
+      throw new HttpError(400, "Необходимо согласие на передачу данных администратору и отправку письма.");
 
     const visitorName = body.name.trim();
     const visitorContact = body.contact.trim();
+    const visitorMessage = body.message.trim();
     const channel = body.channel === "viber" ? "Viber" : "WhatsApp";
     const at = now();
     const id = randomUUID();
     store.run(
-      "INSERT INTO messenger_interest_visitors (id,channel,visitorName,visitorContact,consentAt,createdAt) VALUES (?,?,?,?,?,?)",
-      id, body.channel, visitorName, visitorContact, at, at,
+      "INSERT INTO messenger_interest_visitors (id,channel,visitorName,visitorContact,visitorMessage,consentAt,createdAt) VALUES (?,?,?,?,?,?,?)",
+      id, body.channel, visitorName, visitorContact, visitorMessage, at, at,
     );
 
     if (!options.sendEmail || !options.adminEmail) {
@@ -91,11 +102,12 @@ export function registerMessengerInterestRoutes(
           "",
           `Имя: ${visitorName}`,
           `Контакт для связи: ${visitorContact}`,
+          `Сообщение: ${visitorMessage}`,
           `Канал: ${channel}`,
           `Дата и время: ${at}`,
           "",
           "Посетитель дал согласие на передачу этих контактных данных администратору Blizu и отправку этого уведомления.",
-        ].join("\\n"),
+        ].join("\n"),
       );
       store.run("UPDATE messenger_interest_visitors SET notifiedAt=? WHERE id=?", now(), id);
       res.status(201).json({

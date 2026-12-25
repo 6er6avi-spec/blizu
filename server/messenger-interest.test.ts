@@ -37,18 +37,22 @@ test("anonymous login-page request requires name, contact and explicit consent, 
     await request(f.app).post("/api/messaging/interest/visitor")
       .send({ channel: "whatsapp", name: "Иван", consent: true }).expect(400);
     await request(f.app).post("/api/messaging/interest/visitor")
-      .send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: true }).expect(201);
+      .send({ channel: "whatsapp", name: "Иван", contact: "@ivan", consent: true }).expect(400);
+    await request(f.app).post("/api/messaging/interest/visitor")
+      .send({ channel: "whatsapp", name: "Иван", contact: "@ivan", message: "Хочу подключить WhatsApp", consent: true }).expect(201);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "cap7goo@gmail.com");
     assert.match(sent[0].subject, /WhatsApp/);
     assert.match(sent[0].text, /Имя: Иван/);
     assert.match(sent[0].text, /Контакт для связи: @ivan/);
+    assert.match(sent[0].text, /Сообщение: Хочу подключить WhatsApp/);
     assert.match(sent[0].text, /дал согласие/i);
-    const saved = f.store.get<{visitorName:string;visitorContact:string;consentAt:string;notifiedAt:string|null}>(
-      "SELECT visitorName,visitorContact,consentAt,notifiedAt FROM messenger_interest_visitors WHERE channel='whatsapp'"
+    const saved = f.store.get<{visitorName:string;visitorContact:string;visitorMessage:string;consentAt:string;notifiedAt:string|null}>(
+      "SELECT visitorName,visitorContact,visitorMessage,consentAt,notifiedAt FROM messenger_interest_visitors WHERE channel='whatsapp'"
     );
     assert.equal(saved?.visitorName, "Иван");
     assert.equal(saved?.visitorContact, "@ivan");
+    assert.equal(saved?.visitorMessage, "Хочу подключить WhatsApp");
     assert.ok(saved?.consentAt);
     assert.ok(saved?.notifiedAt);
   } finally {
