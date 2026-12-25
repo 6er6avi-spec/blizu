@@ -182,6 +182,7 @@ export function registerMessengerInterestRoutes(
         `Имя: ${user.name}`,
         `Email аккаунта: ${email}`,
         `Контакт для связи: ${contact}`,
+        `Сообщение: ${userMessage}`, 
         `Канал: ${channel}`,
         `Дата: ${at}`,
         "",
