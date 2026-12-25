@@ -901,6 +901,15 @@ Push не отправлен|Push not sent|Push nije poslat
 ждём ответа|waiting for an answer|čekamo odgovor
 Выбрать файлы|Choose files|Izaberite datoteke
 Прикреплённое изображение|Attached image|Priložena slika
+Подключение пока в разработке. Оставьте заявку — мы сообщим, когда канал заработает.|Connection is still in development. Leave a request and we will let you know when the channel is available.|Povezivanje je još u razvoju. Ostavite zahtjev i obavijestićemo vas kada kanal bude dostupan.
+Запросите подключение, и команда Blizu свяжется с вами, когда появится возможность.|Request access and the Blizu team will contact you when it becomes available.|Zatražite povezivanje i Blizu tim će vas kontaktirati kada bude dostupno.
+Согласен передать мой контакт администраторам Blizu для связи по этому запросу.|I agree to share my contact with Blizu administrators so they can contact me about this request.|Saglasan/saglasna sam da podijelim svoj kontakt sa Blizu administratorima radi ovog zahtjeva.
+Заявка отправлена|Request submitted|Zahtjev je poslat
+Отправляем…|Submitting…|Šaljemo…
+Запросить подключение|Request connection|Zatraži povezivanje
+Для связи используется контакт, указанный в вашем профиле Blizu, или email аккаунта.|We will use the contact in your Blizu profile or your account email.|Za kontakt ćemo koristiti podatke iz vašeg Blizu profila ili e-mail naloga.
+Заявка принята. Администратор получил ваш контакт и сможет связаться с вами.|Request received. The administrator has your contact and can get in touch.|Zahtjev je primljen. Administrator ima vaš kontakt i može vas kontaktirati.
+Заявка сохранена. Уведомление администратору ожидает отправки.|Request saved. The administrator notification is pending.|Zahtjev je sačuvan. Obavještenje administratoru čeka slanje.
 `;
 
 const catalog = new Map(

@@ -61,6 +61,7 @@ import { registerClientErrors, registerRequestLog } from "./request-log.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
 import { markConversationActive } from "./conversation-presence.js";
+import { registerMessengerInterestRoutes } from "./messenger-interest.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
@@ -171,6 +172,8 @@ export type AppOptions = {
   charterVersion?: string;
   emailCodePepper?: string;
   sendEmailCode?: (email: string, code: string) => Promise<void>;
+  sendMessengerInterestEmail?: (to: string, subject: string, text: string) => Promise<void>;
+  messengerInterestEmail?: string;
   telegramBotToken?: string;
   telegramBotUsername?: string;
   telegramWebhookSecret?: string;
@@ -1060,6 +1063,10 @@ export function createApp(options: AppOptions = {}) {
     res.json({ ok: true });
   });
   registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
+  registerMessengerInterestRoutes(app, store, requireUser, {
+    sendEmail: options.sendMessengerInterestEmail,
+    adminEmail: options.messengerInterestEmail ?? "cap7goo@gmail.com",
+  });
   registerTelegramBridge(app, store, requireUser, {
     botToken: telegramBotToken,
     botUsername: telegramBotUsername,
