@@ -89,21 +89,44 @@ jobs:
           printf '%s' "$BLIZU_TEST_SSH_KEY_B64" | base64 --decode > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
           ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
-          printf '%s\\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Deploy immutable image tags
+      - name: Validate SSH target
         if: steps.head.outputs.current == 'true'
         env:
           BLIZU_TEST_HOST: ${{ secrets.BLIZU_TEST_HOST }}
           BLIZU_TEST_USER: ${{ secrets.BLIZU_TEST_USER }}
         run: |
           set -eu
-          test -n "$BLIZU_TEST_HOST"
-          test -n "$BLIZU_TEST_USER"
-          ssh \\
-            -i "$HOME/.ssh/id_ed25519" \\
-            -o IdentitiesOnly=yes \\
-            -o BatchMode=yes \\
-            -o StrictHostKeyChecking=yes \\
-            "$BLIZU_TEST_USER@$BLIZU_TEST_HOST" deploy
+          host="$(printf '%s' "$BLIZU_TEST_HOST" | tr -d '[:space:]')"
+          user="$(printf '%s' "$BLIZU_TEST_USER" | tr -d '[:space:]')"
+          if [ -z "$host" ] || ! printf '%s' "$host" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$'; then
+            echo "::error::BLIZU_TEST_HOST must be a hostname or IP only (no scheme, user, port, or whitespace)."
+            exit 1
+          fi
+          if [ -z "$user" ] || ! printf '%s' "$user" | grep -Eq '^[a-z_][a-z0-9_-]*$'; then
+            echo "::error::BLIZU_TEST_USER must contain only a valid SSH username."
+            exit 1
+          fi
+          echo "SSH target format is valid (host and username values are not displayed)."
+          {
+            echo "host=$host"
+            echo "user=$user"
+          } >> "$GITHUB_OUTPUT"
+        id: target
+
+      - name: Deploy immutable image tags
+        if: steps.head.outputs.current == 'true'
+        env:
+          SSH_HOST: ${{ steps.target.outputs.host }}
+          SSH_USER: ${{ steps.target.outputs.user }}
+        run: |
+          set -eu
+          ssh_args=(
+            -i "$HOME/.ssh/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+          )
+          ssh "${ssh_args[@]}" "$SSH_USER@$SSH_HOST" deploy
