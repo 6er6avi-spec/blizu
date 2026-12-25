@@ -111,7 +111,7 @@ function EmailMessagePreferences() {
   );
 }
 
-function useTelegramChatStatus({ watch = false } = {}) {
+export function useTelegramChatStatus({ watch = false } = {}) {
   return useQuery({
     queryKey: ["telegram-chat-link"],
     queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null; botUrl: string | null }>("/messaging/telegram/status"),
