@@ -12,6 +12,7 @@ function fixture(sendEmail?: (to: string, subject: string, text: string) => Prom
   const store = new Store(":memory:");
   const { app } = createApp({
     store,
+    demo: true,
     dataDir: dir,
     origin: "https://blizu.test",
     sendMessengerInterestEmail: sendEmail,
@@ -20,16 +21,10 @@ function fixture(sendEmail?: (to: string, subject: string, text: string) => Prom
   return { app, store, cleanup: () => { store.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
-async function registeredAgent(app: ReturnType<typeof createApp>["app"]) {
+async function registeredAgent(app: ReturnType<typeof createApp>["app"], store: Store) {
   const agent = request.agent(app);
-  await agent.post("/api/auth/register").send({
-    name: "Test Member",
-    email: "member@example.com",
-    password: "a-long-test-password-2026",
-    city: "Бар",
-    role: "customer",
-    contact: "+38267123456",
-  }).expect(201);
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  store.run("UPDATE users SET contact=? WHERE id=?", "+38267123456", "demo-customer");
   return agent;
 }
 
@@ -37,7 +32,7 @@ test("messenger interest requires consent and emails the account contact to the 
   const sent: { to: string; subject: string; text: string }[] = [];
   const f = fixture(async (to, subject, text) => { sent.push({ to, subject, text }); });
   try {
-    const agent = await registeredAgent(f.app);
+    const agent = await registeredAgent(f.app, f.store);
     await agent.post("/api/messaging/interest").send({ channel: "viber", consent: false }).expect(400);
     const response = await agent.post("/api/messaging/interest")
       .send({ channel: "viber", consent: true }).expect(201);
@@ -64,7 +59,7 @@ test("messenger interest requires consent and emails the account contact to the 
 test("messenger interest is retained when administrator email delivery fails", async () => {
   const f = fixture(async () => { throw new Error("mail unavailable"); });
   try {
-    const agent = await registeredAgent(f.app);
+    const agent = await registeredAgent(f.app, f.store);
     const response = await agent.post("/api/messaging/interest")
       .send({ channel: "whatsapp", consent: true }).expect(201);
     assert.equal(response.body.ok, true);
