@@ -8,6 +8,7 @@ COPY src ./src
 COPY public ./public
 COPY shared ./shared
 COPY server ./server
+COPY scripts ./scripts
 RUN npm run build
 
 FROM node:22-bookworm-slim AS api
