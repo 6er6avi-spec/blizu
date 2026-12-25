@@ -107,7 +107,7 @@ export function registerMessengerInterestRoutes(
           `Дата и время: ${at}`,
           "",
           "Посетитель дал согласие на передачу этих контактных данных администратору Blizu и отправку этого уведомления.",
-        ].join("\\n"),
+        ].join("\n"),
       );
       store.run("UPDATE messenger_interest_visitors SET notifiedAt=? WHERE id=?", now(), id);
       res.status(201).json({
