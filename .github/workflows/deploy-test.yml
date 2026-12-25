@@ -1,7 +1,9 @@
 name: Deploy Blizu Test
 
 on:
-  # Automatic deployment is paused. Run this workflow manually when approved.
+  push:
+    branches:
+      - Test
   workflow_dispatch:
 
 permissions:
