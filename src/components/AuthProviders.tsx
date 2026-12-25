@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, json, useToast, useUiText } from "../lib";
 import { Field, FormError } from "./ui";
@@ -37,7 +37,7 @@ export function AuthProviders({ mode, onSuccess }: Props) {
     { id: "viber", label: "Viber" },
     { id: "apple", label: "Apple ID" },
   ];
-  async function submit(event: React.FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!selected || !consent || pending) return;
     setPending(true);
