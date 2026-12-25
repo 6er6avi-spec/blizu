@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
@@ -17,8 +17,11 @@ async function main() {
       if (!existsSync(original)) throw new Error(`Missing source image: ${original}`);
       mkdirSync(join(output, "images"), { recursive: true });
       await sharp(original).webp({ quality: 80, effort: 5 }).toFile(optimized);
+      const before = statSync(original).size;
+      const after = statSync(optimized).size;
       unlinkSync(join(output, "images", `${name}.jpg`));
-      console.log(`Optimized ${name}.jpg -> ${name}.webp`);
+      const saved = before > 0 ? ((before - after) / before) * 100 : 0;
+      console.log(`Optimized ${name}.jpg -> ${name}.webp: ${before} -> ${after} bytes (${saved.toFixed(1)}% smaller)`);
     }
     const command = process.platform === "win32" ? "npx.cmd" : "npx";
     const result = spawnSync(command, ["vite", "build"], {
