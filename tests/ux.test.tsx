@@ -1777,3 +1777,39 @@ test("PM-83: the bot button signs in at once in the same browser and asks in ano
   mount("/login/telegram#" + token);
   assert.ok(await screen.findByText("Ссылка для входа устарела или уже использована. Начните вход заново."));
 });
+
+test("PM-86: the profile links Telegram through the app and offers the number behind a link", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const page = mount("/dashboard/profile");
+  const link = await screen.findByRole("link", { name: "Привязать Telegram" });
+  assert.equal(new URL(link.getAttribute("href")!).host, "t.me");
+  assert.ok(!document.querySelector("script[data-telegram-login]"), "no phone number by default");
+  fireEvent.click(screen.getByRole("button", { name: "Нет приложения Telegram?" }));
+  assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'));
+  assert.ok(screen.getByText("Подтвердите по номеру телефона."));
+
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  assert.equal(document.querySelectorAll("form form").length, 0);
+  const viber = screen.getByLabelText("Viber");
+  fireEvent.change(viber, { target: { value: "+38267000000" } });
+  const start = new URL(link.getAttribute("href")!).searchParams.get("start")!;
+  const { code } = confirmTelegramLogin(fixture.store, start, maria)!;
+  fireEvent.change(screen.getByLabelText("Код от бота"), { target: { value: code } });
+  fireEvent.click(screen.getByRole("button", { name: "Привязать по коду" }));
+  assert.ok(await screen.findByText("Вход через Telegram включён"));
+  assert.equal((screen.getByLabelText("Viber") as HTMLInputElement).value, "+38267000000", "unsaved fields stay");
+  page.unmount();
+  client.clear();
+});
+
+test("PM-86: the bot button finishes linking and returns to the profile", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const prepared = await agent.post("/api/auth/telegram/prepare").set("Origin", "http://blizu.test").send({});
+  const { linkToken } = confirmTelegramLogin(fixture.store, new URL(prepared.body.appUrl).searchParams.get("start")!, maria)!;
+  mount("/login/telegram#" + linkToken);
+  assert.ok(await screen.findByText("Вход через Telegram включён"));
+  assert.equal((await agent.get("/api/auth/me")).body.user.id, "demo-customer");
+});

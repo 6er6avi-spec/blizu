@@ -34,10 +34,12 @@ function NumberLogin({ botUsername, authUrl }: { botUsername: string; authUrl: s
 export function TelegramLoginWidget({
   botUsername,
   onSuccess,
+  linking = false,
 }: {
   botUsername: string;
-  // Set on the login form, where the login through the Telegram app comes first.
-  onSuccess?: () => void;
+  onSuccess: () => void;
+  // Adds Telegram to the account that is already signed in.
+  linking?: boolean;
 }) {
   const tr = useUiText();
   const active = useRef(true);
@@ -78,9 +80,10 @@ export function TelegramLoginWidget({
   );
   return (
     <>
-      {onSuccess && prepared?.appUrl ? (
+      {prepared?.appUrl ? (
         <TelegramAppLogin
           url={prepared.appUrl}
+          linking={linking}
           onOpen={() => {
             appOpened.current = true;
           }}

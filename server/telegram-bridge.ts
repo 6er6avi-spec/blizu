@@ -242,13 +242,14 @@ export function registerTelegramBridge(
           const userId = store.get<{ userId: string }>(
             "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?", update.fromId,
           )?.userId;
-          loginUserId = userId ?? null;
+          loginUserId = confirmed?.userId ?? userId ?? null;
           store.log({
-            action: "telegram.login", userId, result: confirmed ? "started" : "failed", level: confirmed ? "info" : "warn",
-            reason: confirmed ? "Вход подтверждён в боте, отправляем кнопку и код" : "Ссылка для входа устарела или уже использована",
+            action: "telegram.login", userId: loginUserId, result: confirmed ? "started" : "failed", level: confirmed ? "info" : "warn",
+            reason: confirmed?.userId ? "Привязка подтверждена в боте, отправляем кнопку и код"
+              : confirmed ? "Вход подтверждён в боте, отправляем кнопку и код" : "Ссылка для входа устарела или уже использована",
           });
           if (confirmed) loginMessage = telegramLoginMessage(options.appOrigin, update.chatId, confirmed);
-          else botReply = "Эта ссылка для входа уже использована или устарела. Вернитесь на сайт Blizu и начните вход заново.";
+          else botReply = "Эта ссылка уже использована или устарела. Вернитесь на сайт Blizu и начните заново.";
           return;
         }
 
