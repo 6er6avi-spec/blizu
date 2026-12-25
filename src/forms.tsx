@@ -462,7 +462,7 @@ export function AuthModal({
             );
           })}
         </div>
-      </section>ction>
+      </section>
       {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
