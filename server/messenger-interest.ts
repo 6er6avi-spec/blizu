@@ -218,4 +218,97 @@ export function registerMessengerInterestRoutes(
         : "Заявка сохранена. Уведомление администратору ожидает отправки.",
     });
   });
+  const authProviderLimiter = rateLimit({
+    windowMs: 60 * 60_000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Слишком много запросов. Попробуйте позже." },
+  });
+  store.db.exec(`
+    CREATE TABLE IF NOT EXISTS auth_provider_interest_requests (
+      id TEXT PRIMARY KEY,
+      userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+      provider TEXT NOT NULL CHECK(provider IN ('whatsapp','viber','apple')),
+      visitorName TEXT NOT NULL,
+      visitorContact TEXT NOT NULL,
+      userMessage TEXT NOT NULL DEFAULT '',
+      consentAt TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      notifiedAt TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS auth_provider_interest_user_provider
+      ON auth_provider_interest_requests(userId, provider) WHERE userId IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS auth_provider_interest_created
+      ON auth_provider_interest_requests(createdAt);
+  `);
+  app.post("/api/auth/provider-interest", authProviderLimiter, async (req: AuthRequest, res) => {
+    const body = req.body as { provider?: unknown; name?: unknown; contact?: unknown; message?: unknown; consent?: unknown };
+    if (body.provider !== "whatsapp" && body.provider !== "viber" && body.provider !== "apple")
+      throw new HttpError(400, "Выберите доступного провайдера авторизации.");
+    if (body.consent !== true)
+      throw new HttpError(400, "Необходимо согласие на передачу данных администратору.");
+    const account = req.user ? store.get<{ name: string; email: string; contact: string }>(
+      "SELECT name,email,contact FROM users WHERE id=?", req.user.id,
+    ) : null;
+    const visitorName = account?.name ?? (typeof body.name === "string" ? body.name.trim() : "");
+    const visitorContact = account ? (account.contact || account.email) : (typeof body.contact === "string" ? body.contact.trim() : "");
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (visitorName.length < 2 || visitorName.length > 80)
+      throw new HttpError(400, "Укажите имя (от 2 до 80 символов).");
+    if (visitorContact.length < 3 || visitorContact.length > 150)
+      throw new HttpError(400, "Укажите контакт для связи.");
+    if (message.length > 1000)
+      throw new HttpError(400, "Сообщение слишком длинное.");
+    const labels = { whatsapp: "WhatsApp", viber: "Viber", apple: "Apple ID" } as const;
+    const provider = body.provider;
+    const at = now();
+    const id = randomUUID();
+    const inserted = store.run(
+      `INSERT OR IGNORE INTO auth_provider_interest_requests
+       (id,userId,provider,visitorName,visitorContact,userMessage,consentAt,createdAt)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      id, req.user?.id ?? null, provider, visitorName, visitorContact, message, at, at,
+    );
+    const saved = store.get<{ id: string; notifiedAt: string | null }>(
+      req.user
+        ? "SELECT id,notifiedAt FROM auth_provider_interest_requests WHERE userId=? AND provider=?"
+        : "SELECT id,notifiedAt FROM auth_provider_interest_requests WHERE id=?",
+      ...(req.user ? [req.user.id, provider] : [id]),
+    );
+    if (!saved) throw new HttpError(500, "Не удалось сохранить запрос.");
+    let notificationSent = Boolean(saved.notifiedAt);
+    if (!saved.notifiedAt && options.sendEmail) {
+      try {
+        await options.sendEmail(
+          options.adminEmail,
+          `Blizu: запрос провайдера авторизации ${labels[provider]}`,
+          [
+            `Запрос на добавление провайдера авторизации: ${labels[provider]}.`,
+            "",
+            `Имя: ${visitorName}`,
+            `Контакт: ${visitorContact}`,
+            account ? `Email аккаунта: ${account.email}` : "Запрос отправлен со страницы входа.",
+            `Сообщение: ${message || "Без дополнительного сообщения"}`,
+            `Дата: ${at}`,
+            "",
+            "Пользователь дал согласие на передачу данных администратору и отправку письма.",
+          ].join("\\n"),
+        );
+        store.run("UPDATE auth_provider_interest_requests SET notifiedAt=? WHERE id=?", now(), saved.id);
+        notificationSent = true;
+      } catch (error) {
+        store.logError(error, { action: "auth.provider-interest.email", result: "failed" });
+      }
+    }
+    res.status(inserted.changes ? 201 : 200).json({
+      ok: true,
+      duplicate: !inserted.changes,
+      notificationSent,
+      message: notificationSent
+        ? "Запрос отправлен администратору Blizu."
+        : "Запрос сохранён; уведомление администратору ожидает отправки.",
+    });
+  });
+
 }
