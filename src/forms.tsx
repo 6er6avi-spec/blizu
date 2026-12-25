@@ -78,6 +78,11 @@ export function AuthModal({
   });
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [visitorName, setVisitorName] = useState("");
+  const [visitorContact, setVisitorContact] = useState("");
+  const [visitorConsent, setVisitorConsent] = useState(false);
+  const [visitorInterestPending, setVisitorInterestPending] = useState<"viber" | "whatsapp" | null>(null);
+  const [visitorInterestSent, setVisitorInterestSent] = useState({ viber: false, whatsapp: false });
   const auth = useAuth();
   const qc = useQueryClient();
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -364,16 +369,55 @@ export function AuthModal({
       <section className="telegram-bot-link glass-panel auth-messenger-placeholders" aria-label={tr("Другие мессенджеры")}>
         <div className="telegram-bot-link-text">
           <strong>{tr("Другие мессенджеры")}</strong>
-          <span>{tr("Подключение Viber и WhatsApp готовится. Эти каналы появятся в Blizu позже.")}</span>
+          <span>{tr("Оставьте заявку — администратор получит ваши данные и сможет связаться с вами.")}</span>
+        </div>
+        <div className="form-stack">
+          <Field label={tr("Как к вам обращаться?")}>
+            <input value={visitorName} onChange={(event) => setVisitorName(event.target.value)} required minLength={2} maxLength={80} autoComplete="name" placeholder={tr("Ваше имя")} />
+          </Field>
+          <Field label={tr("Контакт для связи (телефон, email или Telegram)")}>
+            <input value={visitorContact} onChange={(event) => setVisitorContact(event.target.value)} required minLength={3} maxLength={150} autoComplete="off" placeholder="+382… / email / @username" />
+          </Field>
+          <label className="profile-publication">
+            <input type="checkbox" checked={visitorConsent} onChange={(event) => setVisitorConsent(event.target.checked)} />
+            <span><small>{tr("Я согласен(на) передать указанные данные администратору Blizu и получить письмо по этому запросу.")}</small></span>
+          </label>
         </div>
         <div className="telegram-bot-link-actions">
-          {(["Viber", "WhatsApp"] as const).map((channel) => (
-            <div className="telegram-bot-link-text auth-messenger-placeholder" key={channel}>
-              <strong>{channel}</strong>
-              <span>{tr("Скоро")}</span>
-            </div>
-          ))}
+          {(["viber", "whatsapp"] as const).map((channel) => {
+            const label = channel === "viber" ? "Viber" : "WhatsApp";
+            const sent = visitorInterestSent[channel];
+            return (
+              <div className="telegram-bot-link-text auth-messenger-placeholder" key={channel}>
+                <strong>{label}</strong>
+                <span>{tr("Скоро")}</span>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!visitorName.trim() || visitorName.trim().length < 2 || !visitorContact.trim() || visitorContact.trim().length < 3 || !visitorConsent || visitorInterestPending !== null || sent}
+                  onClick={async () => {
+                    setVisitorInterestPending(channel);
+                    try {
+                      const result = await api<{ message: string }>("/messaging/interest/visitor", {
+                        method: "POST",
+                        body: json({ channel, name: visitorName, contact: visitorContact, consent: visitorConsent }),
+                      });
+                      setVisitorInterestSent((current) => ({ ...current, [channel]: true }));
+                      toast(tr(result.message), "success");
+                    } catch (error) {
+                      toast((error as Error).message, "error");
+                    } finally {
+                      setVisitorInterestPending(null);
+                    }
+                  }}
+                >
+                  {sent ? tr("Заявка отправлена") : visitorInterestPending === channel ? tr("Отправляем…") : tr("Запросить подключение")}
+                </button>
+              </div>
+            );
+          })}
         </div>
+        <small>{tr("Имя, контакт и согласие обязательны для отправки заявки.")}</small>
       </section>
       {demo && !emailCodeMode && (
         <div className="demo-login">
