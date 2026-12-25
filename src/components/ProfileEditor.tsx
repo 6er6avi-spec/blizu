@@ -111,6 +111,65 @@ function EmailMessagePreferences() {
   );
 }
 
+function useTelegramChatStatus({ watch = false } = {}) {
+  return useQuery({
+    queryKey: ["telegram-chat-link"],
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null; botUrl: string | null }>("/messaging/telegram/status"),
+    // The connection is made in Telegram, so check it when the user comes back.
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (watch && !query.state.data?.connected ? 3000 : false),
+    retry: false,
+  });
+}
+
+export function useTelegramConnect() {
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const connect = async () => {
+    setPending(true);
+    try {
+      const result = await api<{ url: string; expiresInSeconds: number }>("/messaging/telegram/link", {
+        method: "POST",
+        body: json({}),
+      });
+      window.location.assign(result.url);
+      // A phone opens the Telegram app and leaves this page as it is.
+      setTimeout(() => setPending(false), 3000);
+    } catch (error) {
+      toast((error as Error).message, "error");
+      setPending(false);
+    }
+  };
+  return { connect, pending };
+}
+
+// Shown in the dashboard to listing authors who would otherwise miss buyer messages.
+export function TelegramNotifyHint() {
+  const tr = useUiText();
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
+  const status = useTelegramChatStatus();
+  const { connect, pending } = useTelegramConnect();
+  if (!providers.data?.telegram || !status.data || status.data.connected) return null;
+  return (
+    <div className="profile-telegram-chat-link telegram-notify-hint">
+      <strong>{tr("Не пропускайте сообщения покупателей")}</strong>
+      <span>{tr("Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.")}</span>
+      <button type="button" className="button primary" disabled={pending} onClick={connect}>
+        <Send size={16} /> {pending ? tr("Создаём ссылку…") : tr("Подключить Telegram")}
+      </button>
+    </div>
+  );
+}
+
 function TelegramChatLink() {
   const tr = useUiText();
   const toast = useToast();
