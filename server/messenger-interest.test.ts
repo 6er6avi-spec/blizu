@@ -81,20 +81,21 @@ test("messenger interest requires consent and emails the account contact to the 
     const agent = await registeredAgent(f.app, f.store);
     await agent.post("/api/messaging/interest").send({ channel: "viber", consent: false }).expect(400);
     const response = await agent.post("/api/messaging/interest")
-      .send({ channel: "viber", consent: true }).expect(201);
+      .send({ channel: "viber", message: "Прошу подключить Viber", consent: true }).expect(201);
     assert.equal(response.body.ok, true);
     assert.equal(response.body.notificationSent, true);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, "cap7goo@gmail.com");
     assert.match(sent[0].subject, /Viber/);
     assert.match(sent[0].text, /\+38267123456/);
+    assert.match(sent[0].text, /Сообщение: Прошу подключить Viber/);
     assert.match(sent[0].text, /согласие/i);
     assert.equal(
       f.store.get<{ count: number }>("SELECT COUNT(*) count FROM messenger_interest_requests WHERE channel='viber'")?.count,
       1,
     );
     const duplicate = await agent.post("/api/messaging/interest")
-      .send({ channel: "viber", consent: true }).expect(200);
+      .send({ channel: "viber", message: "Прошу подключить Viber", consent: true }).expect(200);
     assert.equal(duplicate.body.duplicate, true);
     assert.equal(sent.length, 1);
   } finally {
@@ -107,7 +108,7 @@ test("messenger interest is retained when administrator email delivery fails", a
   try {
     const agent = await registeredAgent(f.app, f.store);
     const response = await agent.post("/api/messaging/interest")
-      .send({ channel: "whatsapp", consent: true }).expect(201);
+      .send({ channel: "whatsapp", message: "Прошу подключить WhatsApp", consent: true }).expect(201);
     assert.equal(response.body.ok, true);
     assert.equal(response.body.notificationSent, false);
     assert.equal(

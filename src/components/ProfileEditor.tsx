@@ -46,6 +46,7 @@ export function ProfileEditor({ user }: { user: User }) {
             <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
           <LinkedAccounts />
+          <MessengerConnectionRequest />
           <TelegramChatLink />
           <PasswordChange />
           <EmailMessagePreferences />
@@ -61,6 +62,87 @@ export function ProfileEditor({ user }: { user: User }) {
           </Field>
         </div>
       </section>
+    </div>
+  );
+}
+
+
+function MessengerConnectionRequest() {
+  const tr = useUiText();
+  const toast = useToast();
+  const [channel, setChannel] = useState<"viber" | "whatsapp" | null>(null);
+  const [message, setMessage] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+
+  if (sent) {
+    return (
+      <div className="profile-linked-auth" role="status">
+        <strong>{tr("Заявка принята")}</strong>
+        <span>{tr("Администратор получил вашу заявку и сможет связаться с вами.")}</span>
+        <button type="button" className="button secondary" onClick={() => {
+          setSent(false);
+          setChannel(null);
+          setMessage("");
+          setConsent(false);
+        }}>{tr("Закрыть")}</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="profile-linked-auth">
+      <strong>{tr("Подключение Viber и WhatsApp")}</strong>
+      <span>{tr("Пока доступна заявка администратору. Реальное подключение мессенджера будет выполнено позже.")}</span>
+      {!channel ? (
+        <div className="profile-editor-actions">
+          <button type="button" className="button secondary" onClick={() => setChannel("viber")}>Viber</button>
+          <button type="button" className="button secondary" onClick={() => setChannel("whatsapp")}>WhatsApp</button>
+        </div>
+      ) : (
+        <form className="form-stack" onSubmit={async (event) => {
+          event.preventDefault();
+          if (pending || !consent) return;
+          setPending(true);
+          setError("");
+          try {
+            const result = await api<{ message: string }>("/messaging/interest", {
+              method: "POST",
+              body: json({ channel, message: message.trim(), consent }),
+            });
+            setSent(true);
+            toast(tr(result.message), "success");
+          } catch (submitError) {
+            setError((submitError as Error).message);
+          } finally {
+            setPending(false);
+          }
+        }}>
+          <strong>{tr("Заявка на подключение")} {channel === "viber" ? "Viber" : "WhatsApp"}</strong>
+          <Field label={tr("Сообщение администратору")}>
+            <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} minLength={2} maxLength={1000} required placeholder={tr("Напишите, что именно вы хотите подключить…")} />
+          </Field>
+          <label className="profile-publication">
+            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required />
+            <span><small>{tr("Я согласен(на) передать данные моего профиля и сообщение администратору Blizu для связи по этой заявке и отправить ему письмо.")}</small></span>
+          </label>
+          {error && <FormError message={error} />}
+          <div className="profile-editor-actions">
+            <button type="submit" className="button primary" disabled={pending || !consent || message.trim().length < 2}>
+              {pending ? tr("Отправляем…") : tr("Отправить заявку")}
+              <Send size={16} />
+            </button>
+            <button type="button" className="button secondary" disabled={pending} onClick={() => {
+              setChannel(null);
+              setMessage("");
+              setConsent(false);
+              setError("");
+            }}>{tr("Назад")}</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
