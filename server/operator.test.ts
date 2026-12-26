@@ -551,3 +551,69 @@ test("schema upgrade preserves existing data and sessions; operator provisioning
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("blocked account owners can submit one authenticated appeal and operators can answer and restore access", async () => {
+  const f = fixture();
+  try {
+    const op = await login(f.app, "operator");
+    const provider = await login(f.app, "provider");
+    await op
+      .patch("/api/operator/users/demo-provider")
+      .send({ action: "block", reason })
+      .expect(200);
+
+    const credentials = {
+      email: "provider@demo.blizu.local",
+      password: "demo-blizu-2026",
+    };
+    await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(401);
+
+    const appeal = await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(201);
+    assert.ok(appeal.body.id);
+    assert.match(appeal.body.message, /Апелляция отправлена/);
+
+    await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Повторная апелляция с дополнительными пояснениями." })
+      .expect(409);
+
+    const queue = (await op.get("/api/operator/reports?state=open").expect(200)).body;
+    const item = queue.items.find((entry: { id: string }) => entry.id === appeal.body.id);
+    assert.ok(item);
+    assert.equal(item.category, "appeal");
+    assert.equal(item.reporterId, "demo-provider");
+    assert.equal(item.targetId, "demo-provider");
+
+    await op
+      .patch(`/api/operator/reports/${appeal.body.id}`)
+      .send({ status: "resolved", action: "unblock", resolution: "Проверка завершена. Блокировка снята, доступ к аккаунту восстановлен." })
+      .expect(200);
+
+    assert.equal(
+      f.store.get<{ n: number }>("SELECT COUNT(*) n FROM account_restrictions WHERE userId='demo-provider'")!.n,
+      0,
+    );
+    const notification = (await request(f.app)
+      .get("/api/notifications")
+      .set("Cookie", (await provider.get("/api/auth/me")).headers["set-cookie"] ?? [])
+      .expect(401));
+    assert.equal(notification.status, 401);
+
+    await request(f.app)
+      .post("/api/auth/login")
+      .send(credentials)
+      .expect(200);
+    const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
+  } finally {
+    f.cleanup();
+  }
+});
