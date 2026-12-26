@@ -600,16 +600,11 @@ test("blocked account owners can submit one authenticated appeal and operators c
       f.store.get<{ n: number }>("SELECT COUNT(*) n FROM account_restrictions WHERE userId='demo-provider'")!.n,
       0,
     );
-    const notification = (await request(f.app)
-      .get("/api/notifications")
-      .set("Cookie", (await provider.get("/api/auth/me")).headers["set-cookie"] ?? [])
-      .expect(401));
-    assert.equal(notification.status, 401);
-
-    await request(f.app)
-      .post("/api/auth/login")
-      .send(credentials)
-      .expect(200);
+    assert.equal((await provider.get("/api/auth/me").expect(200)).body.user, null);
+    const restored = request.agent(f.app);
+    await restored.post("/api/auth/login").send(credentials).expect(200);
+    await restored.get("/api/dashboard").expect(200);
+    await restored.get("/api/listings/l-repair").expect(200);
     const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
     assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
     assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
