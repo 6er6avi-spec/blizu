@@ -5,7 +5,6 @@ export const REPORT_CATEGORIES = {
   fraud: "Подозрение на обман",
   inappropriate: "Неподходящий контент",
   other: "Другая причина",
-  appeal: "Апелляция по блокировке",
 } as const;
 export type ReportCategory = keyof typeof REPORT_CATEGORIES;
 export type OperatorUser = User & {
@@ -28,7 +27,7 @@ export type OperatorReport = {
   targetLabel: string;
   reporterId: string;
   reporterName: string;
-  category: ReportCategory;
+  category: ReportCategory | "appeal";
   description: string;
   status: ReportStatus;
   resolution: string;
