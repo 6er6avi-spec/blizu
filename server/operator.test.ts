@@ -569,7 +569,7 @@ test("blocked account owners can submit one authenticated appeal and operators c
     };
     await request(f.app)
       .post("/api/auth/appeals")
-      .send({ ...credentials, description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+       .send({ email: credentials.email, password: "wrong-password", description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
       .expect(401);
 
     const appeal = await request(f.app)
