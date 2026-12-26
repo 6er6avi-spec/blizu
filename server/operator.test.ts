@@ -236,10 +236,11 @@ test("blocking revokes sessions and prevents new orders with the provider withou
       null,
     );
     await provider.get("/api/dashboard").expect(401);
-    await request(f.app)
+    const blockedLogin = await request(f.app)
       .post("/api/auth/login")
       .send({ email: "provider@demo.blizu.local", password: "demo-blizu-2026" })
       .expect(403);
+    assert.match(blockedLogin.body.error, /Аккаунт заблокирован\\. Причина:/);
     await request(f.app)
       .post("/api/auth/demo")
       .send({ role: "provider" })
