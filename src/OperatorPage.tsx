@@ -103,6 +103,8 @@ const roleLabel = {
   provider: "Исполнитель",
   arbiter: "Арбитр",
 };
+const reportCategoryLabel = (category: OperatorReport["category"]) =>
+  category === "appeal" ? "Апелляция по блокировке" : REPORT_CATEGORIES[category];
 const reportLabel = {
   open: "Ждёт рассмотрения",
   resolved: "Рассмотрено",
@@ -676,7 +678,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         className="operator-main-cell"
                         data-label={tr("Обращение")}
                       >
-                        <strong>{tr(REPORT_CATEGORIES[item.category])}</strong>
+                        <strong>{tr(reportCategoryLabel(item.category))}</strong>
                         <span>{item.targetLabel}</span>
                         <p className="operator-excerpt">{item.description}</p>
                         <small>{date(item.createdAt)}</small>
@@ -925,7 +927,7 @@ function ReportReview({
       </div>
       <h3 className="operator-modal-target">{report.targetLabel}</h3>
       <p className="muted small">
-        {tr(REPORT_CATEGORIES[report.category])} · {report.reporterName}
+        {tr(reportCategoryLabel(report.category))} · {report.reporterName}
       </p>
       <p className="operator-report-text">{report.description}</p>
       <Link
