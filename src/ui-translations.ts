@@ -919,6 +919,10 @@ Push не отправлен|Push not sent|Push nije poslat
 Для связи используется контакт, указанный в вашем профиле Blizu, или email аккаунта.|We will use the contact in your Blizu profile or your account email.|Za kontakt ćemo koristiti podatke iz vašeg Blizu profila ili e-mail naloga.
 Заявка принята. Администратор получил ваш контакт и сможет связаться с вами.|Request received. The administrator has your contact and can get in touch.|Zahtjev je primljen. Administrator ima vaš kontakt i može vas kontaktirati.
 Заявка сохранена. Уведомление администратору ожидает отправки.|Request saved. The administrator notification is pending.|Zahtjev je sačuvan. Obavještenje administratoru čeka slanje.
+Апелляция уже отправлена|Appeal already submitted|Žalba je već poslata
+Оператор рассматривает обращение. Повторно отправить апелляцию можно после ответа.|An operator is reviewing your appeal. You can submit another appeal after receiving a response.|Operater razmatra vašu žalbu. Novu žalbu možete poslati nakon odgovora.
+Апелляция рассмотрена|Appeal reviewed|Žalba je razmotrena
+Апелляция отклонена|Appeal declined|Žalba je odbijena
 `;
 
 const catalog = new Map(

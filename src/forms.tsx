@@ -80,7 +80,7 @@ export function AuthModal({
   const [blockedReason, setBlockedReason] = useState("");
   const [blockedCredentials, setBlockedCredentials] = useState<{ email: string; password: string } | null>(null);
   const [appealText, setAppealText] = useState("");
-  const [appealSent, setAppealSent] = useState(false);
+  const [appealStatus, setAppealStatus] = useState<{ status: string; resolution: string; updatedAt: string } | null>(null);
   const [pending, setPending] = useState(false);
   const auth = useAuth();
   const qc = useQueryClient();
@@ -110,6 +110,16 @@ export function AuthModal({
       if (blocked && mode === "login") {
         setBlockedReason(blocked[1]);
         setBlockedCredentials(loginCredentials);
+        try {
+          const status = await api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", {
+            method: "POST",
+            body: json(loginCredentials),
+          });
+          setBlockedReason(status.reason || blocked[1]);
+          setAppealStatus(status.appeal);
+        } catch {
+          setAppealStatus(null);
+        }
       }
     } finally {
       setPending(false);
@@ -351,11 +361,18 @@ export function AuthModal({
             <strong>{tr("Доступ к аккаунту ограничен")}</strong>
             <p>{blockedReason}</p>
           </div>
-          {appealSent ? (
+          {appealStatus?.status === "open" ? (
             <div className="form-success" role="status">
-              {tr("Апелляция отправлена. Оператор рассмотрит обращение. Повторная отправка будет доступна после ответа.")}
+              <strong>{tr("Апелляция уже отправлена")}</strong>
+              <p>{tr("Оператор рассматривает обращение. Повторно отправить апелляцию можно после ответа.")}</p>
             </div>
-          ) : (
+          ) : appealStatus ? (
+            <div className="form-note" role="status">
+              <strong>{tr(appealStatus.status === "resolved" ? "Апелляция рассмотрена" : "Апелляция отклонена")}</strong>
+              <p>{appealStatus.resolution}</p>
+            </div>
+          ) : null}
+          {appealStatus?.status !== "open" && (
             <form className="form-stack" onSubmit={async (event) => {
               event.preventDefault();
               setPending(true);
@@ -365,7 +382,7 @@ export function AuthModal({
                   method: "POST",
                   body: json({ ...blockedCredentials, description: appealText }),
                 });
-                setAppealSent(true);
+                setAppealStatus({ status: "open", resolution: "", updatedAt: new Date().toISOString() });
                 toast(tr("Апелляция отправлена"), "success");
               } catch (e) {
                 setError((e as Error).message);
