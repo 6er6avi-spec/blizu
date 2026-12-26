@@ -305,7 +305,7 @@ export function registerOperatorRoutes(
       .object({
         status: z.enum(["resolved", "dismissed"]),
         resolution: reason,
-        action: z.enum(["none", "hide", "block"]).default("none"),
+        action: z.enum(["none", "hide", "block", "unblock"]).default("none"),
       })
       .strict()
       .refine((v) => v.status !== "dismissed" || v.action === "none", {
@@ -351,6 +351,18 @@ export function registerOperatorRoutes(
             req.user!.id,
             item.targetId,
             "block",
+            input.resolution,
+          );
+      }
+      if (input.action === "unblock") {
+        if (item.targetType !== "user" || item.reporterId !== item.targetId)
+          throw new HttpError(400, "Снять блокировку можно только по апелляции владельца аккаунта.");
+        if (isBlocked(store, item.targetId))
+          moderateUser(
+            store,
+            req.user!.id,
+            item.targetId,
+            "unblock",
             input.resolution,
           );
       }
