@@ -106,9 +106,8 @@ export function AuthModal({
     } catch (e) {
       const message = (e as Error).message;
       setError(message);
-      const blocked = message.match(/^Аккаунт заблокирован\\. Причина: ([\\s\\S]+)$/);
+      const blocked = message.match(/^Аккаунт заблокирован\. Причина: ([\s\S]+)$/);
       if (blocked && mode === "login") {
-        const f = e instanceof Error ? null : null;
         setBlockedReason(blocked[1]);
         setBlockedCredentials(loginCredentials);
       }
