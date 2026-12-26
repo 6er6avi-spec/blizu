@@ -711,7 +711,7 @@ export function createApp(options: AppOptions = {}) {
       sameSite: "lax",
       path: "/api/auth/google",
     });
-    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+    if (!state)
       throw new HttpError(400, "Проверка входа Google не пройдена. Повторите попытку.");
     const pending = store.get<{ nonce: string; verifier: string; userId: string | null; expiresAt: string }>(
       "SELECT nonce,verifier,userId,expiresAt FROM oauth_states WHERE stateHash=? AND provider='google'",
