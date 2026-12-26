@@ -704,7 +704,6 @@ export function createApp(options: AppOptions = {}) {
   });
   app.get("/api/auth/google/callback", async (req: AuthRequest, res) => {
     const state = String(req.query.state ?? "");
-    const cookieState = req.cookies.blizu_google_state;
     res.clearCookie("blizu_google_state", {
       httpOnly: true,
       secure: production,
