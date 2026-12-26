@@ -317,6 +317,7 @@ export function registerOperatorRoutes(
         targetType: string;
         targetId: string;
         reporterId: string;
+        category: string;
         status: string;
       }>("SELECT * FROM reports WHERE id=?", String(req.params.id));
       if (!item) throw new HttpError(404, "Жалоба не найдена.");
@@ -387,8 +388,8 @@ export function registerOperatorRoutes(
       audit(
         store,
         req.user!.id,
-        `report.${input.status}`,
-        "report",
+        item.category === "appeal" ? `appeal.${input.status}` : `report.${input.status}`,
+        item.category === "appeal" ? "appeal" : "report",
         String(req.params.id),
         `Обращение: ${target?.label ?? item.targetId}`,
         input.resolution,
