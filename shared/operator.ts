@@ -5,6 +5,7 @@ export const REPORT_CATEGORIES = {
   fraud: "Подозрение на обман",
   inappropriate: "Неподходящий контент",
   other: "Другая причина",
+  appeal: "Апелляция по блокировке",
 } as const;
 export type ReportCategory = keyof typeof REPORT_CATEGORIES;
 export type OperatorUser = User & {
@@ -71,6 +72,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "listing.edit": "Редактирование объявления",
   "report.resolved": "Жалоба рассмотрена",
   "report.dismissed": "Жалоба отклонена",
+  "appeal.resolved": "Апелляция рассмотрена",
   "operator.provision": "Создан доступ оператора",
   "operator.grant": "Выдан доступ оператора",
   "operator.revoke": "Отозван доступ оператора",
