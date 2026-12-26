@@ -240,7 +240,7 @@ test("blocking revokes sessions and prevents new orders with the provider withou
       .post("/api/auth/login")
       .send({ email: "provider@demo.blizu.local", password: "demo-blizu-2026" })
       .expect(403);
-    assert.match(blockedLogin.body.error, /Аккаунт заблокирован\\. Причина:/);
+    assert.match(blockedLogin.body.error, /Аккаунт заблокирован\. Причина:/);
     await request(f.app)
       .post("/api/auth/demo")
       .send({ role: "provider" })
