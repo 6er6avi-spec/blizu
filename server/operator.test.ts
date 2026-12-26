@@ -606,6 +606,8 @@ test("blocked account owners can submit one authenticated appeal and operators c
     await restored.post("/api/auth/login").send(credentials).expect(200);
     await restored.get("/api/dashboard").expect(200);
     await restored.get("/api/listings/l-repair").expect(200);
+    const notifications = (await restored.get("/api/notifications").expect(200)).body.items;
+    assert.ok(notifications.some((entry: { text: string }) => entry.text.includes("Ваша апелляция рассмотрена:") && entry.text.includes("доступ к аккаунту восстановлен")));
     const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
     assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
     assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
