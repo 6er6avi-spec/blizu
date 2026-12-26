@@ -305,7 +305,7 @@ export function registerOperatorRoutes(
       .object({
         status: z.enum(["resolved", "dismissed"]),
         resolution: reason,
-        action: z.enum(["none", "hide", "block"]).default("none"),
+        action: z.enum(["none", "hide", "block", "unblock"]).default("none"),
       })
       .strict()
       .refine((v) => v.status !== "dismissed" || v.action === "none", {
@@ -317,6 +317,7 @@ export function registerOperatorRoutes(
         targetType: string;
         targetId: string;
         reporterId: string;
+        category: string;
         status: string;
       }>("SELECT * FROM reports WHERE id=?", String(req.params.id));
       if (!item) throw new HttpError(404, "Жалоба не найдена.");
@@ -354,6 +355,18 @@ export function registerOperatorRoutes(
             input.resolution,
           );
       }
+      if (input.action === "unblock") {
+        if (item.targetType !== "user" || item.reporterId !== item.targetId)
+          throw new HttpError(400, "Снять блокировку можно только по апелляции владельца аккаунта.");
+        if (isBlocked(store, item.targetId))
+          moderateUser(
+            store,
+            req.user!.id,
+            item.targetId,
+            "unblock",
+            input.resolution,
+          );
+      }
       store.run(
         "UPDATE reports SET status=?,resolution=?,resolvedBy=?,updatedAt=? WHERE id=?",
         input.status,
@@ -375,8 +388,8 @@ export function registerOperatorRoutes(
       audit(
         store,
         req.user!.id,
-        `report.${input.status}`,
-        "report",
+        item.category === "appeal" ? `appeal.${input.status}` : `report.${input.status}`,
+        item.category === "appeal" ? "appeal" : "report",
         String(req.params.id),
         `Обращение: ${target?.label ?? item.targetId}`,
         input.resolution,
@@ -385,9 +398,13 @@ export function registerOperatorRoutes(
       );
       store.notify(
         item.reporterId,
-        input.status === "resolved"
-          ? `Ваша жалоба рассмотрена: ${input.resolution}`
-          : `По вашей жалобе принято решение: ${input.resolution}`,
+        item.category === "appeal"
+          ? input.status === "resolved"
+            ? `Ваша апелляция рассмотрена: ${input.resolution}`
+            : `По вашей апелляции принято решение: ${input.resolution}`
+          : input.status === "resolved"
+            ? `Ваша жалоба рассмотрена: ${input.resolution}`
+            : `По вашей жалобе принято решение: ${input.resolution}`,
         "/dashboard",
       );
     });

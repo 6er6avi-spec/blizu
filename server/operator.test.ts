@@ -236,10 +236,11 @@ test("blocking revokes sessions and prevents new orders with the provider withou
       null,
     );
     await provider.get("/api/dashboard").expect(401);
-    await request(f.app)
+    const blockedLogin = await request(f.app)
       .post("/api/auth/login")
       .send({ email: "provider@demo.blizu.local", password: "demo-blizu-2026" })
       .expect(403);
+    assert.match(blockedLogin.body.error, /Аккаунт заблокирован\. Причина:/);
     await request(f.app)
       .post("/api/auth/demo")
       .send({ role: "provider" })
@@ -549,5 +550,68 @@ test("schema upgrade preserves existing data and sessions; operator provisioning
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("blocked account owners can submit one authenticated appeal and operators can answer and restore access", async () => {
+  const f = fixture();
+  try {
+    const op = await login(f.app, "operator");
+    const provider = await login(f.app, "provider");
+    await op
+      .patch("/api/operator/users/demo-provider")
+      .send({ action: "block", reason })
+      .expect(200);
+
+    const credentials = {
+      email: "provider@demo.blizu.local",
+      password: "demo-blizu-2026",
+    };
+    await request(f.app)
+      .post("/api/auth/appeals")
+       .send({ email: credentials.email, password: "wrong-password", description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(401);
+
+    const appeal = await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(201);
+    assert.ok(appeal.body.id);
+    assert.match(appeal.body.message, /Апелляция отправлена/);
+
+    await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Повторная апелляция с дополнительными пояснениями." })
+      .expect(409);
+
+    const queue = (await op.get("/api/operator/reports?state=open").expect(200)).body;
+    const item = queue.items.find((entry: { id: string }) => entry.id === appeal.body.id);
+    assert.ok(item);
+    assert.equal(item.category, "appeal");
+    assert.equal(item.reporterId, "demo-provider");
+    assert.equal(item.targetId, "demo-provider");
+
+    await op
+      .patch(`/api/operator/reports/${appeal.body.id}`)
+      .send({ status: "resolved", action: "unblock", resolution: "Проверка завершена. Блокировка снята, доступ к аккаунту восстановлен." })
+      .expect(200);
+
+    assert.equal(
+      f.store.get<{ n: number }>("SELECT COUNT(*) n FROM account_restrictions WHERE userId='demo-provider'")!.n,
+      0,
+    );
+    assert.equal((await provider.get("/api/auth/me").expect(200)).body.user, null);
+    const restored = request.agent(f.app);
+    await restored.post("/api/auth/login").send(credentials).expect(200);
+    await restored.get("/api/dashboard").expect(200);
+    await restored.get("/api/listings/l-repair").expect(200);
+    const notifications = (await restored.get("/api/notifications").expect(200)).body.items;
+    assert.ok(notifications.some((entry: { text: string }) => entry.text.includes("Ваша апелляция рассмотрена:") && entry.text.includes("доступ к аккаунту восстановлен")));
+    const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
+  } finally {
+    f.cleanup();
   }
 });

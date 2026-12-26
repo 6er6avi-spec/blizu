@@ -77,6 +77,10 @@ export function AuthModal({
     retry: false,
   });
   const [error, setError] = useState("");
+  const [blockedReason, setBlockedReason] = useState("");
+  const [blockedCredentials, setBlockedCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [appealText, setAppealText] = useState("");
+  const [appealSent, setAppealSent] = useState(false);
   const [pending, setPending] = useState(false);
   const auth = useAuth();
   const qc = useQueryClient();
@@ -85,6 +89,7 @@ export function AuthModal({
     setError("");
     setPending(true);
     const f = new FormData(e.currentTarget);
+    const loginCredentials = { email: String(f.get("email") ?? ""), password: String(f.get("password") ?? "") };
     try {
       if (mode === "login")
         await auth.login(String(f.get("email")), String(f.get("password")));
@@ -99,7 +104,13 @@ export function AuthModal({
       }
       onSuccess();
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(message);
+      const blocked = message.match(/^Аккаунт заблокирован\. Причина: ([\s\S]+)$/);
+      if (blocked && mode === "login") {
+        setBlockedReason(blocked[1]);
+        setBlockedCredentials(loginCredentials);
+      }
     } finally {
       setPending(false);
     }
@@ -333,6 +344,54 @@ export function AuthModal({
           <ArrowRight size={17} />
         </button>
       </form>
+      )}
+      {blockedReason && blockedCredentials && (
+        <section className="form-stack" aria-label={tr("Апелляция на блокировку")}>
+          <div className="form-error" role="alert">
+            <strong>{tr("Доступ к аккаунту ограничен")}</strong>
+            <p>{blockedReason}</p>
+          </div>
+          {appealSent ? (
+            <div className="form-success" role="status">
+              {tr("Апелляция отправлена. Оператор рассмотрит обращение. Повторная отправка будет доступна после ответа.")}
+            </div>
+          ) : (
+            <form className="form-stack" onSubmit={async (event) => {
+              event.preventDefault();
+              setPending(true);
+              setError("");
+              try {
+                await api("/auth/appeals", {
+                  method: "POST",
+                  body: json({ ...blockedCredentials, description: appealText }),
+                });
+                setAppealSent(true);
+                toast(tr("Апелляция отправлена"), "success");
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setPending(false);
+              }
+            }}>
+              <Field label={tr("Почему вы считаете блокировку ошибочной?")}>
+                <textarea
+                  required
+                  minLength={10}
+                  maxLength={2000}
+                  rows={4}
+                  value={appealText}
+                  onChange={(event) => setAppealText(event.target.value)}
+                  placeholder={tr("Опишите ситуацию и приложите необходимые пояснения.")}
+                />
+              </Field>
+              <FormError message={error} />
+              <button className="button primary full" disabled={pending || appealText.trim().length < 10}>
+                {pending ? tr("Отправляем…") : tr("Отправить апелляцию")}
+                <ArrowRight size={17} />
+              </button>
+            </form>
+          )}
+        </section>
       )}
       {!emailCodeMode && mode === "login" && providers.data?.emailCode && (
         <div className="social-auth-options">
