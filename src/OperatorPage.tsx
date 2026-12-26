@@ -971,14 +971,16 @@ function ReportReview({
               <option value="dismissed">{tr("Отклонено")}</option>
             </select>
           </Field>
-          <Field label={tr("Действие над объектом")}>
+          <Field label={tr(report.category === "appeal" ? "Решение по блокировке" : "Действие над объектом")}>
             <select
               value={action}
               onChange={(e) => setAction(e.target.value)}
               disabled={status === "dismissed"}
             >
               <option value="none">{tr("Оставить текущее состояние")}</option>
-              {report.targetType === "listing" ? (
+              {report.category === "appeal" ? (
+                <option value="unblock">{tr("Снять блокировку")}</option>
+              ) : report.targetType === "listing" ? (
                 <option value="hide">{tr("Скрыть предложение")}</option>
               ) : (
                 <option value="block">{tr("Заблокировать аккаунт")}</option>
@@ -986,7 +988,7 @@ function ReportReview({
             </select>
           </Field>
           <Field
-            label={tr("Решение и основание")}
+            label={tr(report.category === "appeal" ? "Ответ пользователю" : "Решение и основание")}
             hint={tr("Этот текст получит отправитель обращения.")}
           >
             <textarea
