@@ -1033,6 +1033,32 @@ export function createApp(options: AppOptions = {}) {
     store.run("UPDATE users SET password=? WHERE id=?", password, req.user!.id);
     res.json({ ok: true });
   });
+  app.post("/api/auth/appeals/status", authLimiter, async (req, res) => {
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      password: z.string().min(1).max(128),
+    }).strict().parse(req.body);
+    const user = store.get<User & { password: string }>(
+      "SELECT * FROM users WHERE email=?",
+      input.email,
+    );
+    const valid = await passwordMatches(
+      input.password,
+      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
+    );
+    if (!user || !valid)
+      throw new HttpError(401, "Неверный email или пароль.");
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      user.id,
+    );
+    const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
+      "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
+      user.id,
+      user.id,
+    );
+    res.json({ blocked: !!restriction, reason: restriction?.reason ?? "", appeal: appeal ?? null });
+  });
   app.post("/api/auth/appeals", authLimiter, async (req, res) => {
     const input = z.object({
       email: z.email().max(254).transform((value) => value.toLowerCase()),
