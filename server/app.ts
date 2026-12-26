@@ -356,10 +356,14 @@ export function createApp(options: AppOptions = {}) {
   });
   function startSession(res: Response, userId: string) {
     res.locals.logUserId = userId;
-    if (isBlocked(store, userId))
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      userId,
+    );
+    if (restriction)
       throw new HttpError(
         403,
-        "Аккаунт заблокирован. Обратитесь в поддержку сервиса.",
+        `Аккаунт заблокирован. Причина: ${restriction.reason}`,
       );
     const token = randomBytes(32).toString("hex");
     store.run("DELETE FROM sessions WHERE expiresAt<?", now());
@@ -1028,6 +1032,48 @@ export function createApp(options: AppOptions = {}) {
     const password = await passwordHash(input.password);
     store.run("UPDATE users SET password=? WHERE id=?", password, req.user!.id);
     res.json({ ok: true });
+  });
+  app.post("/api/auth/appeals", authLimiter, async (req, res) => {
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      password: z.string().min(1).max(128),
+      description: text(10, 2000),
+    }).strict().parse(req.body);
+    const user = store.get<User & { password: string }>(
+      "SELECT * FROM users WHERE email=?",
+      input.email,
+    );
+    const valid = await passwordMatches(
+      input.password,
+      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
+    );
+    if (!user || !valid)
+      throw new HttpError(401, "Неверный email или пароль.");
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      user.id,
+    );
+    if (!restriction)
+      throw new HttpError(409, "Для этого аккаунта апелляция не требуется.");
+    const existing = store.get<{ id: string }>(
+      "SELECT id FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' AND status='open'",
+      user.id,
+      user.id,
+    );
+    if (existing)
+      throw new HttpError(409, "Ваша апелляция уже отправлена. Дождитесь ответа оператора.");
+    const id = randomUUID();
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO reports (id,targetType,targetId,reporterId,category,description,createdAt,updatedAt) VALUES (?,'user',?,?,'appeal',?,?,?)",
+        id, user.id, user.id, input.description, now(), now(),
+      );
+      for (const operator of store.all<{ userId: string }>(
+        "SELECT userId FROM operator_access WHERE userId NOT IN (SELECT userId FROM account_restrictions)",
+      ))
+        store.notify(operator.userId, "Новая апелляция по блокировке аккаунта", "/operator?tab=reports&state=open");
+    });
+    res.status(201).json({ id, message: "Апелляция отправлена. Повторно отправить её можно будет после ответа оператора." });
   });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     const input = z
