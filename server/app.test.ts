@@ -426,6 +426,31 @@ test("Google OAuth start creates a short-lived PKCE state and supports account l
   }
 });
 
+test("Google OAuth callback validates the one-time server state without requiring a browser cookie", async () => {
+  const f = fixture(true, true, undefined, false, {
+    googleClientId: "test-google-client",
+    googleClientSecret: "test-google-secret",
+    googleRedirectUri: "https://blizu.test/api/auth/google/callback",
+    origin: "https://blizu.test",
+  });
+  try {
+    const start = await request(f.app).get("/api/auth/google/start").expect(302);
+    const state = new URL(start.headers.location).searchParams.get("state");
+    assert.ok(state);
+    const callback = await request(f.app)
+      .get("/api/auth/google/callback")
+      .query({ state })
+      .expect(401);
+    assert.match(callback.body.error, /Вход через Google был отменён или не завершён/);
+    assert.equal(
+      f.store.get("SELECT stateHash FROM oauth_states WHERE stateHash=?", createHash("sha256").update(state).digest("hex")),
+      undefined,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);
