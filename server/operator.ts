@@ -398,9 +398,13 @@ export function registerOperatorRoutes(
       );
       store.notify(
         item.reporterId,
-        input.status === "resolved"
-          ? `Ваша жалоба рассмотрена: ${input.resolution}`
-          : `По вашей жалобе принято решение: ${input.resolution}`,
+        item.category === "appeal"
+          ? input.status === "resolved"
+            ? `Ваша апелляция рассмотрена: ${input.resolution}`
+            : `По вашей апелляции принято решение: ${input.resolution}`
+          : input.status === "resolved"
+            ? `Ваша жалоба рассмотрена: ${input.resolution}`
+            : `По вашей жалобе принято решение: ${input.resolution}`,
         "/dashboard",
       );
     });
