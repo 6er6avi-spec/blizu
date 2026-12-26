@@ -572,6 +572,12 @@ test("blocked account owners can submit one authenticated appeal and operators c
       .post("/api/auth/appeals")
        .send({ email: credentials.email, password: "wrong-password", description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
       .expect(401);
+    const beforeAppeal = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(beforeAppeal.body.blocked, true);
+    assert.equal(beforeAppeal.body.appeal, null);
 
     const appeal = await request(f.app)
       .post("/api/auth/appeals")
@@ -579,6 +585,11 @@ test("blocked account owners can submit one authenticated appeal and operators c
       .expect(201);
     assert.ok(appeal.body.id);
     assert.match(appeal.body.message, /Апелляция отправлена/);
+    const openStatus = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(openStatus.body.appeal.status, "open");
 
     await request(f.app)
       .post("/api/auth/appeals")
@@ -596,6 +607,14 @@ test("blocked account owners can submit one authenticated appeal and operators c
       .patch(`/api/operator/reports/${appeal.body.id}`)
       .send({ status: "resolved", action: "unblock", resolution: "Проверка завершена. Блокировка снята, доступ к аккаунту восстановлен." })
       .expect(200);
+
+    const reviewedStatus = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(reviewedStatus.body.blocked, false);
+    assert.equal(reviewedStatus.body.appeal.status, "resolved");
+    assert.match(reviewedStatus.body.appeal.resolution, /доступ к аккаунту восстановлен/);
 
     assert.equal(
       f.store.get<{ n: number }>("SELECT COUNT(*) n FROM account_restrictions WHERE userId='demo-provider'")!.n,
