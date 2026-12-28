@@ -1159,6 +1159,7 @@ export function createApp(options: AppOptions = {}) {
     botUsername: telegramBotUsername,
     webhookSecret: options.telegramWebhookSecret ?? "",
     appOrigin,
+    uploadDir,
   });
   void linkEarlierTelegramUsers(store, telegramBotToken);
 
