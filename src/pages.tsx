@@ -469,10 +469,9 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   <div className="offer-top">
                     <span className="large-avatar">{o.providerName[0]}</span>
                     <div>
-                      <strong>{o.providerName}</strong>
+                      <strong>{o.providerName} · {o.providerReviewCount ? `⭐ ${o.providerRating.toFixed(1)} (${o.providerReviewCount})` : tr("Нет отзывов")}</strong>
                       <span className="offer-rating">
-                        <Star size={12} fill="currentColor" />
-                        {o.providerRating.toFixed(1)}
+                        {o.providerReviewCount ? <><Star size={12} fill="currentColor" />{o.providerRating.toFixed(1)}</> : tr("Нет отзывов")}
                         <span>{tr("Исполнитель")}</span>
                       </span>
                     </div>
@@ -799,13 +798,13 @@ function ListingDetail({
               Telegram
             </span>
           ) : (
-            listing.reviewCount > 0 && (
+            (listing.providerReviewCount ?? 0) > 0 ? (
               <span>
                 <Star size={14} fill="currentColor" />
-                {listing.providerRating.toFixed(1)} · {listing.reviewCount}{" "}
+                {listing.providerRating.toFixed(1)} · {listing.providerReviewCount}{" "}
                 {tr("оценок")}
               </span>
-            )
+            ) : <span>{tr("Нет отзывов")}</span>
           )}
           <time dateTime={listing.createdAt}>
             <Clock3 size={14} />
