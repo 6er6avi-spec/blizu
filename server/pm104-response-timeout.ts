@@ -32,9 +32,9 @@ export function responseDeadline(openedAt: string | Date): string {
   let remaining = RESPONSE_MINUTES;
   cursor.setSeconds(0, 0);
   while (remaining > 0) {
-    cursor.setTime(cursor.getTime() + 60_000);
     const { hour } = localParts(cursor);
     if (hour >= WORK_START && hour < WORK_END) remaining--;
+    if (remaining > 0) cursor.setTime(cursor.getTime() + 60_000);
     if (cursor.getTime() - start.getTime() > 10 * 24 * 60 * 60_000)
       throw new Error("Could not calculate response deadline.");
   }
