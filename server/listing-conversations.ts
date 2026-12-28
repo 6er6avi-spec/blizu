@@ -9,6 +9,7 @@ import type { ListingConversation, ListingMessage } from "../shared/types.js";
 import type { AuthRequest } from "./app.js";
 import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
+import { recordPm104ConversationMessage } from "./pm104-response-timeout.js";
 import { isBlocked } from "./moderation.js";
 import { logRecipient, sendTelegramConversationMessage, sendTelegramConversationPhoto } from "./telegram-bridge.js";
 
@@ -59,6 +60,7 @@ export function registerConversationRoutes(
       id,thread.id,userId,text,at,id,
     );
     store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,thread.id);
+    recordPm104ConversationMessage(store, thread.id, userId);
     store.log({ ...about, action: "message.saved" });
     logRecipient(store, recipient, thread.id, id);
     store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${thread.id}`);
@@ -180,6 +182,7 @@ export function registerConversationRoutes(
             messageId,fileName,"image/jpeg",at,
           );
           store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,id);
+          recordPm104ConversationMessage(store, id, userId);
           store.log({...about,action:"message.saved"});
           logRecipient(store,recipient,id,messageId);
           store.notify(recipient,`Новое сообщение: ${thread.listingTitle}`,`/dashboard/messages/${id}`);

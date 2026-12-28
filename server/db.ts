@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
 import { migrateUnifiedConversations } from "./conversation-migration.js";
+import { initializePm104 } from "./pm104-response-timeout.js";
 import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
 
 export class Store {
@@ -169,6 +170,7 @@ export class Store {
     `),
     );
     migrateUnifiedConversations(this.db);
+    initializePm104(this);
   }
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...params) as T[];

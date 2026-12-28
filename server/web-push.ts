@@ -122,7 +122,7 @@ export function attachWebPushNotifications(store: Store, config: PushConfig) {
   if (!config.publicKey || !config.privateKey) {
     console.log("Web Push is disabled: VAPID keys are not configured.");
     return store.subscribeNotifications((userId, text, href) => {
-      if (isMessageNotification(text))
+      if (isMessageNotification(text) || text.startsWith("PM-104:"))
         store.log({ action: "push.skip", result: "skipped", userId, conversationId: conversationOf(href), reason: "Push не настроен на сервере" });
     });
   }
@@ -131,7 +131,7 @@ export function attachWebPushNotifications(store: Store, config: PushConfig) {
   if (publicBytes.length !== 65 || publicBytes[0] !== 4 || privateBytes.length !== 32)
     throw new Error("VAPID keys are invalid. Generate a P-256 key pair with scripts/generate-vapid-keys.mjs.");
   const unsubscribe = store.subscribeNotifications((userId, text, href, notificationId) => {
-    if (!isMessageNotification(text)) return;
+    if (!isMessageNotification(text) && !text.startsWith("PM-104:")) return;
     const about = { userId, conversationId: conversationOf(href) };
     const skip = (reason: string) => store.log({ ...about, action: "push.skip", result: "skipped", reason });
     if (!text.startsWith("Новое сообщение:")) return skip("Для сообщений, написанных через бота, push не отправляется");

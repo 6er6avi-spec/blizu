@@ -4,6 +4,7 @@ import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
 import { now } from "./db.js";
+import { recordPm104ConversationMessage } from "./pm104-response-timeout.js";
 import { HttpError } from "./errors.js";
 import { newTraceId, withTrace, type LogInput } from "./logs.js";
 import {
@@ -405,6 +406,7 @@ export function registerTelegramBridge(
         store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
           messageId, conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
+        recordPm104ConversationMessage(store, conversationId, link.userId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
