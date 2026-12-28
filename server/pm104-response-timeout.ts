@@ -103,7 +103,7 @@ export function recordPm104ConversationMessage(store: Store, conversationId: str
 export function checkPm104Timeouts(store: Store, at = new Date()) {
   const due = store.all<TimerRow>(
     `SELECT conversationId,listingId,providerId,dueAt FROM pm104_response_timers
-     WHERE missedAt IS NULL AND respondedAt IS NULL AND dueAt<=? ORDER BY dueAt`,
+     WHERE missedAt IS NULL AND respondedAt IS NULL AND dueAt<=? ORDER BY dueAt,conversationId`,
     at.toISOString(),
   );
   for (const timer of due) {
