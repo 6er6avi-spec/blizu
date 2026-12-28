@@ -38,7 +38,7 @@ export function responseDeadline(openedAt: string | Date): string {
     if (cursor.getTime() - start.getTime() > 10 * 24 * 60 * 60_000)
       throw new Error("Could not calculate response deadline.");
   }
-  return cursor.toISOString();
+  return new Date(cursor.getTime() + 60_000).toISOString();
 }
 
 export function initializePm104(store: Store) {
