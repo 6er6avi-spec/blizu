@@ -488,6 +488,9 @@ export function registerTelegramBridge(
       return;
     }
 
+    if (photoPath && !replyConversationId) {
+      try { unlinkSync(photoPath); } catch {}
+    }
     const reply = (text: string, about: Omit<TelegramSend, "purpose"> = {}) =>
       void callTelegram(store, options.botToken, { chat_id: update.chatId, text }, { userId: linkedUserId, ...about, purpose: "reply" });
     if (!options.botToken) {
