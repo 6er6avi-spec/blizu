@@ -74,6 +74,7 @@ type Provider = {
   rating: number;
   reviewCount: number;
 };
+type PublicReview = { id: string; rating: number; text: string; createdAt: string; reviewerName: string; orderTitle: string };
 
 export function PublicProviderPage({
   authorize,
@@ -88,7 +89,7 @@ export function PublicProviderPage({
   const query = useQuery({
     queryKey: ["provider", id],
     queryFn: ({ signal }) =>
-      api<{ provider: Provider; items: Listing[] }>(`/providers/${id}`, {
+      api<{ provider: Provider; items: Listing[]; reviews: PublicReview[] }>(`/providers/${id}`, {
         signal,
       }),
   });
@@ -139,6 +140,16 @@ export function PublicProviderPage({
               onClose={() => setMessageOpen(false)}
             />
           )}
+          <section className="profile-panel glass-panel" aria-labelledby="public-reviews-title">
+            <h2 id="public-reviews-title">{tr("Отзывы")}</h2>
+            {query.data.reviews.length ? query.data.reviews.map((review) => (
+              <article className="profile-review" key={review.id}>
+                <strong>{review.reviewerName} · ⭐ {review.rating}</strong>
+                <p>{review.orderTitle}</p>
+                {review.text && <p className="preserve-lines">{review.text}</p>}
+              </article>
+            )) : <p className="muted">{tr("Нет отзывов")}</p>}
+          </section>
           <h2 className="public-provider-list-title">
             <Package size={20} /> {tr("Объявления автора")}
           </h2>
