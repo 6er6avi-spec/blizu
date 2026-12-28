@@ -1249,7 +1249,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               </form>
             )}
             {data.myReview && <p className="muted small">{tr("Вы уже оставили отзыв по этой сделке")}: ⭐ {data.myReview.rating}</p>}
-            {!!data.reviews?.length && <div className="order-reviews"><h3>{tr("Отзывы по сделке")}</h3>{data.reviews.map((item) => <article key={item.id}><strong>{item.reviewerName} → {item.revieweeName} · ⭐ {item.rating}</strong>{item.text && <p>{item.text}</p>}<small>{date(item.createdAt)}</small></article>)}</div>}
+            {!!data.reviews?.length && <div className="order-reviews"><h3>{tr("Отзывы по сделке")}</h3>{data.reviews.map((item) => <article key={item.id}><strong>{item.reviewerName} {item.reviewerReviewCount ? `· ⭐ ${Number(item.reviewerRating ?? 0).toFixed(1)} (${item.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} → {item.revieweeName} · ⭐ {item.rating}</strong>{item.text && <p>{item.text}</p>}<small>{date(item.createdAt)}</small></article>)}</div>}
           </section>
           {incident && (
             <section className="content-card incident-card">
