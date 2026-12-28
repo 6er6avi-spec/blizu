@@ -857,6 +857,11 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
+                    let serviceArea = String(values.city ?? user?.city ?? "Будва");
+                    try {
+                      const cities = JSON.parse(String(values.serviceCities ?? "[]"));
+                      if (Array.isArray(cities) && cities.length) serviceArea = cities.join(", ");
+                    } catch {}
                     const response = await api<{ description: string }>("/listings/ai-description", {
                       method: "POST",
                       body: json({
@@ -864,8 +869,10 @@ export function CreateModal({
                         title,
                         description: String(values.description ?? ""),
                         category: String(values.category ?? selectedCategory),
-                        city: String(values.city ?? user?.city ?? "Будва"),
-                        price: String(values.price ?? ""),
+                        city: serviceArea,
+                        price: values.negotiablePrice === "on"
+                          ? "По договорённости"
+                          : String(values.price ?? ""),
                         unit: String(values.unit ?? "услуга"),
                       }),
                     });
