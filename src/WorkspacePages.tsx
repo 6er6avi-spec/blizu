@@ -108,7 +108,7 @@ export function WorkspaceFrame({
                 .map((n) => n[0])
                 .join("")}
             </span>
-            <strong>{user.name}</strong>
+            <strong>{user.name} · {user.reviewCount ? `⭐ ${user.rating.toFixed(1)} (${user.reviewCount})` : tr("Нет отзывов")}</strong>
             <span className="profile-role">
               {tr(roleNames[user.role])}
               {user.isOperator && tr(" · Оператор")}
