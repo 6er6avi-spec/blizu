@@ -1407,6 +1407,7 @@ export function createApp(options: AppOptions = {}) {
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
+      reviews: store.all("SELECT r.id,r.rating,r.text,r.createdAt,u.name reviewerName,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC LIMIT 50", id),
       items: attachListingSources(store, items),
     });
   });
