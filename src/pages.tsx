@@ -470,10 +470,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     <span className="large-avatar">{o.providerName[0]}</span>
                     <div>
                       <strong>{o.providerName} · {o.providerReviewCount ? `⭐ ${o.providerRating.toFixed(1)} (${o.providerReviewCount})` : tr("Нет отзывов")}</strong>
-                      <span className="offer-rating">
-                        {o.providerReviewCount ? <><Star size={12} fill="currentColor" />{o.providerRating.toFixed(1)}</> : tr("Нет отзывов")}
-                        <span>{tr("Исполнитель")}</span>
-                      </span>
+                      <span className="offer-rating">{tr("Исполнитель")}</span>
                     </div>
                     <strong className="offer-price">{euro(o.price)}</strong>
                   </div>
