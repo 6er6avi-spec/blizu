@@ -28,6 +28,7 @@ const purposes: Record<NonNullable<LogDetails["purpose"]>, string> = {
   login: "Кнопка и код для входа",
   greeting: "Приветствие бота",
   code: "Код для входа",
+  marketplace_event: "Уведомление о заявке или сделке",
 };
 const channels = [
   ["telegram", "Telegram"],

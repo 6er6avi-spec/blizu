@@ -85,13 +85,13 @@ function EmailMessagePreferences() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["notification-preferences"],
-    queryFn: () => api<{ emailMessages: boolean }>("/notification-preferences"),
+    queryFn: () => api<{ emailMessages: boolean; emailUpdates: boolean }>("/notification-preferences"),
   });
   const save = useMutation({
-    mutationFn: (emailMessages: boolean) =>
-      api<{ emailMessages: boolean }>("/notification-preferences", {
+    mutationFn: (value: { emailMessages?: boolean; emailUpdates?: boolean }) =>
+      api<{ emailMessages: boolean; emailUpdates: boolean }>("/notification-preferences", {
         method: "PATCH",
-        body: json({ emailMessages }),
+        body: json(value),
       }),
     onSuccess: (result) => {
       client.setQueryData(["notification-preferences"], result);
@@ -107,18 +107,28 @@ function EmailMessagePreferences() {
       ) : query.error ? (
         <span>{tr("Не удалось загрузить настройки уведомлений.")}</span>
       ) : (
+        <>
         <label className="profile-publication">
           <input
             type="checkbox"
             checked={query.data.emailMessages}
             disabled={save.isPending}
-            onChange={(event) => save.mutate(event.target.checked)}
+            onChange={(event) => save.mutate({ emailMessages: event.target.checked })}
           />
           <span>
             <strong>{tr("Письма о новых сообщениях")}</strong>
             <small>{tr("Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.")}</small>
           </span>
         </label>
+        <label className="profile-publication">
+          <input type="checkbox" checked={query.data.emailUpdates} disabled={save.isPending}
+            onChange={(event) => save.mutate({ emailUpdates: event.target.checked })} />
+          <span>
+            <strong>{tr("Важные уведомления о заявках и сделках")}</strong>
+            <small>{tr("Новая подходящая заявка, выбор исполнителем и изменение статуса сделки.")}</small>
+          </span>
+        </label>
+        </>
       )}
     </div>
   );

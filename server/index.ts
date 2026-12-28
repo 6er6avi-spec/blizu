@@ -5,6 +5,7 @@ import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { createResendLoginCodeSender } from "./email-auth.js";
 import { attachConversationEmailNotifications, createResendConversationEmailSender } from "./email-notifications.js";
+import { attachMarketplaceEventNotifications } from "./marketplace-notifications.js";
 import { attachRealtimeNotifications } from "./realtime.js";
 import { attachWebPushNotifications } from "./web-push.js";
 import { attachPm104NotificationChannels, checkPm104Timeouts } from "./pm104-response-timeout.js";
@@ -107,6 +108,11 @@ const closeConversationEmails = attachConversationEmailNotifications(
   sendConversationEmail,
   process.env.APP_ORIGIN ?? "http://localhost:5173",
 );
+const closeMarketplaceEventNotifications = attachMarketplaceEventNotifications(store, {
+  botToken: process.env.TELEGRAM_BOT_TOKEN ?? "",
+  sendEmail: sendConversationEmail,
+  origin: process.env.APP_ORIGIN ?? "http://localhost:5173",
+});
 checkStaleOrders();
 checkPm104Timeouts(store);
 const timer = setInterval(() => {
@@ -124,6 +130,7 @@ const shutdown = () => {
   closeRealtime();
   closeWebPush();
   closeConversationEmails();
+  closeMarketplaceEventNotifications();
   closePm104Notifications();
   server.close(() => {
     store.close();

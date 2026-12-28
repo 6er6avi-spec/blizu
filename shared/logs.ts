@@ -49,7 +49,7 @@ export type LogAction = keyof typeof LOG_ACTIONS;
 // Only these fields can be written. There is deliberately no field for a message text.
 export type LogDetails = {
   source?: "site" | "bot";
-  purpose?: "message" | "reply" | "login" | "greeting" | "code";
+  purpose?: "message" | "reply" | "login" | "greeting" | "code" | "marketplace_event";
   command?: string;
   telegramConnected?: boolean;
   status?: number;

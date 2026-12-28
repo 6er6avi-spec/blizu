@@ -7,12 +7,14 @@ import { migrateUnifiedConversations } from "./conversation-migration.js";
 import { initializePm104 } from "./pm104-response-timeout.js";
 import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
 
+export type NotificationEventType = "request_match" | "executor_selected" | "deal_status";
+
 export class Store {
   db: DatabaseSync;
   logs: LogStore;
   // Records made inside an open transaction: written only if it is committed.
   private pendingLogs: LogRecord[] | null = null;
-  private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string) => void>();
+  private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string, eventType?: NotificationEventType) => void>();
   private refreshListeners = new Set<(userId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -173,7 +175,8 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS user_notification_preferences (
         userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1))
+        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1)),
+        emailUpdates INTEGER NOT NULL DEFAULT 1 CHECK(emailUpdates IN (0,1))
       );
       CREATE TABLE IF NOT EXISTS listing_conversations (
         id TEXT PRIMARY KEY, listingId TEXT NOT NULL REFERENCES listings(id),
@@ -189,6 +192,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
     `),
     );
+    const notificationPreferenceColumns = this.db.prepare("PRAGMA table_info(user_notification_preferences)").all() as { name: string }[];
+    if (!notificationPreferenceColumns.some((column) => column.name === "emailUpdates"))
+      this.db.exec("ALTER TABLE user_notification_preferences ADD COLUMN emailUpdates INTEGER NOT NULL DEFAULT 1 CHECK(emailUpdates IN (0,1))");
     migrateUnifiedConversations(this.db);
     initializePm104(this);
   }
@@ -225,7 +231,7 @@ export class Store {
     const { reason, place } = describeError(error);
     this.log({ action: "server.error", result: "failed", ...input, reason, details: { ...input.details, ...(place ? { place } : {}) } });
   }
-  subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string) => void) {
+  subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string, eventType?: NotificationEventType) => void) {
     this.notificationListeners.add(listener);
     return () => this.notificationListeners.delete(listener);
   }
@@ -238,7 +244,7 @@ export class Store {
       for (const listener of this.refreshListeners) listener(userId);
     });
   }
-  notify(userId: string, text: string, href: string) {
+  notify(userId: string, text: string, href: string, eventType?: NotificationEventType) {
     const notificationId = randomUUID();
     this.run(
       "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
@@ -246,7 +252,7 @@ export class Store {
     );
     queueMicrotask(() => {
       for (const listener of this.notificationListeners)
-        listener(userId, text, href, notificationId);
+        listener(userId, text, href, notificationId, eventType);
     });
   }
   event(orderId: string, status: string, note: string) {
