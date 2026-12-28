@@ -301,7 +301,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "customer",
       "@anastasia_demo",
-      5,
+      0,
       0,
     ],
     [
@@ -311,7 +311,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@sergey_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -321,7 +321,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "arbiter",
       "@blizu_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -331,7 +331,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@elena_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -341,7 +341,7 @@ export function seedDemo(store: Store) {
       "Тиват",
       "provider",
       "@alex_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -351,7 +351,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@marina_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -361,7 +361,7 @@ export function seedDemo(store: Store) {
       "Подгорица",
       "provider",
       "@adriatic_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -371,7 +371,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@maxmarkt_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -381,7 +381,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@balkan_demo",
-      4.9,
+      0,
       1,
     ],
   ];
