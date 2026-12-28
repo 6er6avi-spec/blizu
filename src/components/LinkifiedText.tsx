@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./linkified-text.css";
 
-const URL_PATTERN = /https:\/\/[^\\s<>"']+/gi;
+const URL_PATTERN = /https:\/\/[^\s<>"']+/gi;
 const TRAILING_PUNCTUATION = /[.,!?;:]+$/;
 
 function splitUrl(candidate: string) {
