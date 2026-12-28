@@ -8,7 +8,7 @@ const listingDescriptionInput = z.strictObject({
   title: z.string().trim().min(5).max(120),
   description: z.string().trim().max(2000).default(""),
   category: z.string().trim().min(1).max(80),
-  city: z.string().trim().min(1).max(80),
+  city: z.string().trim().min(1).max(240),
   price: z.string().trim().max(40).default(""),
   unit: z.string().trim().max(40).default("услуга"),
 });
@@ -34,7 +34,7 @@ export function listingDescriptionPrompt(input: ListingDescriptionInput) {
     "Title: " + input.title,
     "Category: " + input.category,
     "City/service area: " + input.city,
-    "Price: " + (input.price || "not specified") + " EUR",
+    "Price: " + (/^\\d+(?:[.,]\\d+)?$/.test(input.price) ? input.price + " EUR" : input.price || "not specified"),
     "Price unit: " + (input.unit || "услуга"),
     "Author notes: " + (input.description || "No additional notes"),
   ].join("\n");
