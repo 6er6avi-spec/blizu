@@ -857,7 +857,7 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
-    const profile: AccountProfile & { rating: number; reviewCount: number } = {
+    const profile: AccountProfile = {
       name,
       city,
       contact,
@@ -865,11 +865,13 @@ export function createApp(options: AppOptions = {}) {
       telegram: details?.telegram ?? "",
       viber: details?.viber ?? "",
       showListingContacts: !!details?.showListingContacts,
+    };
+    res.json({
+      profile,
       rating: req.user!.rating,
       reviewCount: store.get<{ n: number }>("SELECT COUNT(*) n FROM order_reviews WHERE revieweeId=?", id)?.n ?? 0,
       reviews: store.all("SELECT r.id,r.orderId,r.rating,r.text,r.createdAt,u.name reviewerName,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC", id),
-    };
-    res.json({ profile });
+    });
   });
   app.patch("/api/profile", requireUser, (req: AuthRequest, res) => {
     const profile = accountProfile.parse(req.body);
