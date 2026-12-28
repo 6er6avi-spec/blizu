@@ -144,24 +144,12 @@ export function PublicProviderPage({
             <h2 id="public-reviews-title">{tr("Отзывы")}</h2>
             {query.data.reviews.length ? query.data.reviews.map((review) => (
               <article className="profile-review" key={review.id}>
-                <strong>{review.reviewerName} · ⭐ {review.rating}</strong>
+                <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
                 <p>{review.orderTitle}</p>
                 {review.text && <p className="preserve-lines">{review.text}</p>}
               </article>
             )) : <p className="muted">{tr("Нет отзывов")}</p>}
           </section>
-          {!!query.data.reviews.length && (
-            <section className="profile-panel glass-panel" aria-labelledby="public-provider-reviews">
-              <h2 id="public-provider-reviews">{tr("Отзывы")}</h2>
-              {query.data.reviews.map((review) => (
-                <article className="profile-review" key={review.id}>
-                  <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
-                  <p>{review.orderTitle}</p>
-                  {review.text && <p className="preserve-lines">{review.text}</p>}
-                </article>
-              ))}
-            </section>
-          )}
           <h2 className="public-provider-list-title">
             <Package size={20} /> {tr("Объявления автора")}
           </h2>
