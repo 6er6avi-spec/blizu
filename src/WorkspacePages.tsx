@@ -158,7 +158,7 @@ export function WorkspaceFrame({
             </span>
             <span className="profile-rating">
               <ShieldCheck size={14} />
-              {tr("Рейтинг")} {user.rating.toFixed(1)}
+              {user.rating > 0 ? `${tr("Рейтинг")} ${user.rating.toFixed(1)}` : tr("Нет отзывов")}
             </span>
           </div>
         </aside>
