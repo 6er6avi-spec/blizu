@@ -247,7 +247,7 @@ function ProfileForm({
     mutationFn: () =>
       api<{ profile: AccountProfile; user: User }>("/profile", {
         method: "PATCH",
-        body: json(draft),
+        body: json({ name: draft.name, city: draft.city, contact: draft.contact, bio: draft.bio, telegram: draft.telegram, viber: draft.viber, showListingContacts: draft.showListingContacts }),
       }),
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey: ["me"] });
