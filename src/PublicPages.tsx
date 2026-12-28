@@ -71,6 +71,8 @@ type Provider = {
   city: string;
   verified: boolean;
   bio: string;
+  rating: number;
+  reviewCount: number;
 };
 
 export function PublicProviderPage({
@@ -107,7 +109,7 @@ export function PublicProviderPage({
             </span>
             <div>
               <h1>
-                {query.data.provider.name}
+                {query.data.provider.name} · {query.data.provider.reviewCount > 0 ? `⭐ ${query.data.provider.rating.toFixed(1)} (${query.data.provider.reviewCount})` : tr("Нет отзывов")}
                 {query.data.provider.verified && (
                   <BadgeCheck size={22} aria-label={tr("Профиль с отметкой")} />
                 )}
