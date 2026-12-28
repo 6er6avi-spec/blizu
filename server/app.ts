@@ -841,21 +841,26 @@ export function createApp(options: AppOptions = {}) {
       userId,
     );
   app.get("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
-    const preferences = store.get<{ emailMessages: number }>(
-      "SELECT emailMessages FROM user_notification_preferences WHERE userId=?",
+    const preferences = store.get<{ emailMessages: number; emailUpdates: number }>(
+      "SELECT emailMessages,emailUpdates FROM user_notification_preferences WHERE userId=?",
       req.user!.id,
     );
-    res.json({ emailMessages: preferences?.emailMessages !== 0 });
+    res.json({ emailMessages: preferences?.emailMessages !== 0, emailUpdates: preferences?.emailUpdates !== 0 });
   });
   app.patch("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
-    const input = z.object({ emailMessages: z.boolean() }).strict().parse(req.body);
-    store.run(
-      `INSERT INTO user_notification_preferences(userId,emailMessages) VALUES (?,?)
-       ON CONFLICT(userId) DO UPDATE SET emailMessages=excluded.emailMessages`,
-      req.user!.id,
-      Number(input.emailMessages),
+    const input = z.object({ emailMessages: z.boolean().optional(), emailUpdates: z.boolean().optional() })
+      .strict().refine((value) => Object.keys(value).length > 0).parse(req.body);
+    const current = store.get<{ emailMessages: number; emailUpdates: number }>(
+      "SELECT emailMessages,emailUpdates FROM user_notification_preferences WHERE userId=?", req.user!.id,
     );
-    res.json({ emailMessages: input.emailMessages });
+    const emailMessages = input.emailMessages ?? (current?.emailMessages !== 0);
+    const emailUpdates = input.emailUpdates ?? (current?.emailUpdates !== 0);
+    store.run(
+      `INSERT INTO user_notification_preferences(userId,emailMessages,emailUpdates) VALUES (?,?,?)
+       ON CONFLICT(userId) DO UPDATE SET emailMessages=excluded.emailMessages,emailUpdates=excluded.emailUpdates`,
+      req.user!.id, Number(emailMessages), Number(emailUpdates),
+    );
+    res.json({ emailMessages, emailUpdates });
   });
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
@@ -1700,7 +1705,7 @@ export function createApp(options: AppOptions = {}) {
         req.user!.id,
       );
       for (const p of providers)
-        store.notify(p.id, `Новая заявка: ${input.title}`, `/requests/${id}`);
+        store.notify(p.id, `Новая заявка: ${input.title}`, `/requests/${id}`, "request_match");
     });
     res.status(201).json({ id });
   });
@@ -1881,6 +1886,7 @@ export function createApp(options: AppOptions = {}) {
         offer.providerId,
         `Вас выбрали исполнителем: ${item.title}`,
         `/orders/${id}`,
+        "executor_selected",
       );
     });
     res.status(201).json({ id });
@@ -2007,6 +2013,7 @@ export function createApp(options: AppOptions = {}) {
         provider ? order.customerId : order.providerId,
         `${order.title}: ${STATUS_LABELS[input.status]}`,
         `/orders/${order.id}`,
+        "deal_status",
       );
     });
     res.json({ ok: true });
