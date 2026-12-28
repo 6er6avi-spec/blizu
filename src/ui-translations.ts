@@ -923,6 +923,19 @@ Push не отправлен|Push not sent|Push nije poslat
 Оператор рассматривает обращение. Повторно отправить апелляцию можно после ответа.|An operator is reviewing your appeal. You can submit another appeal after receiving a response.|Operater razmatra vašu žalbu. Novu žalbu možete poslati nakon odgovora.
 Апелляция рассмотрена|Appeal reviewed|Žalba je razmotrena
 Апелляция отклонена|Appeal declined|Žalba je odbijena
+Нет отзывов|No reviews|Nema recenzija
+отзывов|reviews|recenzija
+Оцените участника сделки|Rate the other party|Ocijenite drugu stranu
+Оценка|Rating|Ocjena
+Расскажите о сотрудничестве (необязательно)|Tell others about your experience (optional)|Opišite saradnju (nije obavezno)
+Опубликовать отзыв|Publish review|Objavi recenziju
+Публикуем…|Publishing…|Objavljivanje…
+Отзыв опубликован|Review published|Recenzija je objavljena
+Вы уже оставили отзыв по этой сделке|You have already reviewed this deal|Već ste ostavili recenziju za ovaj posao
+Отзывы по сделке|Deal reviews|Recenzije o poslu
+Репутация|Reputation|Reputacija
+оценка|rating|ocjena
+Отзывы|Reviews|Recenzije
 `;
 
 const catalog = new Map(
