@@ -260,4 +260,4 @@ export type OrderDetail = {
   reviews?: OrderReview[];
   myReview?: OrderReview | null;
 };
-export type OrderReview = { id: string; orderId: string; reviewerId: string; revieweeId: string; rating: number; text: string; createdAt: string; reviewerName?: string; revieweeName?: string };
+export type OrderReview = { id: string; orderId: string; reviewerId?: string; revieweeId?: string; rating: number; text: string; createdAt: string; reviewerName?: string; revieweeName?: string };
