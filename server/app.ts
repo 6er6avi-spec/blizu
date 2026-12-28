@@ -1380,8 +1380,10 @@ export function createApp(options: AppOptions = {}) {
       city: string;
       verified: number;
       bio: string;
+      rating: number;
+      reviewCount: number;
     }>(
-      `SELECT u.id,u.name,u.city,u.verified,COALESCE(p.bio,'') bio FROM users u
+      `SELECT u.id,u.name,u.city,u.verified,u.rating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) reviewCount,COALESCE(p.bio,'') bio FROM users u
        LEFT JOIN user_profiles p ON p.userId=u.id
        WHERE u.id=? AND u.id NOT LIKE 'source-%'
        AND EXISTS(SELECT 1 FROM listings l WHERE l.providerId=u.id AND ${publicListings})
@@ -1886,7 +1888,7 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
