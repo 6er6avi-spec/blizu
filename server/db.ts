@@ -93,6 +93,18 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), status TEXT NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS order_reviews (
+        id TEXT PRIMARY KEY,
+        orderId TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        reviewerId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        revieweeId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+        text TEXT NOT NULL DEFAULT '',
+        createdAt TEXT NOT NULL,
+        UNIQUE(orderId,reviewerId),
+        CHECK(reviewerId<>revieweeId)
+      );
+      CREATE INDEX IF NOT EXISTS order_reviews_reviewee ON order_reviews(revieweeId,createdAt);
       CREATE TABLE IF NOT EXISTS incidents (
         id TEXT PRIMARY KEY, orderId TEXT NOT NULL UNIQUE REFERENCES orders(id), description TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '',
         previousStatus TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolution TEXT NOT NULL DEFAULT '',
@@ -107,6 +119,14 @@ export class Store {
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
+    `);
+    this.db.exec(`
+      UPDATE users
+      SET rating = COALESCE((
+        SELECT ROUND(AVG(r.rating), 1)
+        FROM order_reviews r
+        WHERE r.revieweeId = users.id
+      ), 0)
     `);
     const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
     if (!listingColumns.some((column) => column.name === "negotiablePrice"))
