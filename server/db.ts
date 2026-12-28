@@ -273,7 +273,7 @@ export function seedDemoOperator(store: Store) {
   store.transaction(() => {
     if (!store.get("SELECT id FROM users WHERE id='demo-operator'"))
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
         "demo-operator",
         "Оператор blizu",
         "operator@demo.blizu.local",
