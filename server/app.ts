@@ -613,7 +613,7 @@ export function createApp(options: AppOptions = {}) {
     const password = await passwordHash(randomBytes(32).toString("hex"));
     store.transaction(() => {
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
         id,
         identity.name || "Пользователь Telegram",
         email,
@@ -785,7 +785,7 @@ export function createApp(options: AppOptions = {}) {
     const password = await passwordHash(randomBytes(32).toString("hex"));
     store.transaction(() => {
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
         id,
         identity.name,
         identity.email,
@@ -923,7 +923,7 @@ export function createApp(options: AppOptions = {}) {
     const id = randomUUID();
     const password = await passwordHash(input.password);
     store.run(
-      "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
       id,
       input.name,
       input.email,
@@ -1011,7 +1011,7 @@ export function createApp(options: AppOptions = {}) {
       if (!user) {
         const id = randomUUID();
         store.run(
-          "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
           id,
           "Пользователь",
           input.email,
