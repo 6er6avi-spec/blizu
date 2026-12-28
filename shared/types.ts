@@ -160,6 +160,7 @@ export type Offer = {
   providerId: string;
   providerName: string;
   providerRating: number;
+  providerReviewCount?: number;
   price: number;
   message: string;
   eta: string;
