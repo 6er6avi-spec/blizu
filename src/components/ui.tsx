@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import type { Listing } from "../../shared/types";
+import { LinkifiedText } from "./LinkifiedText";
 import { date, euro, useI18n } from "../lib";
 const ParticleScene = lazy(() => import("./Particles"));
 import { BrandIllustration, type IllustrationKind } from "./BrandIllustration";
@@ -342,7 +343,7 @@ export function ListingCard({
             )}
           </div>
         </div>
-        <p className="listing-excerpt">{listing.description}</p>
+        <LinkifiedText className="listing-excerpt">{listing.description}</LinkifiedText>
         <div
           className={
             listing.source && listing.city === "Вся Черногория"
