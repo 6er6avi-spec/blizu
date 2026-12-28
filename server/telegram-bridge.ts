@@ -213,6 +213,53 @@ export function registerTelegramBridge(
     }
 
     const startToken = parseTelegramStartToken(update.text);
+    let photoPath: string | null = null;
+    let photoFileName: string | null = null;
+    let photoFailure: string | null = null;
+    if (update.photoFileId) {
+      const linked = store.get<{ userId: string }>(
+        "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL", update.chatId,
+      );
+      if (!linked) {
+        store.log({ action: "message.received", result: "skipped", reason: "Фото отправлено из неподключённого Telegram", details: { source: "bot" } });
+        res.sendStatus(200);
+        return;
+      }
+      if ((update.photoFileSize ?? 0) > 5 * 1024 * 1024) {
+        photoFailure = "Фото слишком большое. Максимальный размер изображения — 5 МБ. Отправьте файл меньшего размера.";
+      } else if (!options.botToken) {
+        photoFailure = "Не удалось принять фото: Telegram временно недоступен. Попробуйте позже.";
+      } else {
+        try {
+          const fileInfoResponse = await fetch(
+            "https://api.telegram.org/bot" + options.botToken + "/getFile?file_id=" + encodeURIComponent(update.photoFileId),
+            { signal: AbortSignal.timeout(8000) },
+          );
+          const fileInfo = await fileInfoResponse.json().catch(() => null) as
+            { ok?: boolean; result?: { file_path?: string; file_size?: number } } | null;
+          const filePath = fileInfo?.result?.file_path;
+          if (!fileInfoResponse.ok || !fileInfo?.ok || typeof filePath !== "string" ||
+              !/^[A-Za-z0-9_./-]+$/.test(filePath) || filePath.includes("..") ||
+              (fileInfo.result?.file_size ?? 0) > 5 * 1024 * 1024) {
+            throw new Error("Telegram photo file is unavailable or exceeds the size limit");
+          }
+          const imageResponse = await fetch(
+            "https://api.telegram.org/file/bot" + options.botToken + "/" + filePath,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (!imageResponse.ok) throw new Error("Telegram photo download failed");
+          const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+          if (!imageBuffer.length || imageBuffer.length > 5 * 1024 * 1024) throw new Error("Telegram photo exceeds the size limit");
+          const normalized = await sharp(imageBuffer, { limitInputPixels: 20_000_000 }).rotate().jpeg({ quality: 82 }).toBuffer();
+          photoFileName = randomUUID() + ".jpg";
+          photoPath = resolve(conversationUploadDir, photoFileName);
+          writeFileSync(photoPath, normalized, { flag: "wx" });
+        } catch (error) {
+          store.logError(error, { action: "message.received", userId: linked.userId, details: { source: "bot", media: "photo" } });
+          photoFailure = "Не удалось обработать это фото. Отправьте изображение JPG, PNG или WebP размером до 5 МБ.";
+        }
+      }
+    }
     let linkedUserId: string | null = null;
     let replyConversationId: string | null = null;
     let replyMessageId: string | null = null;
