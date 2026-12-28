@@ -102,7 +102,6 @@ export function attachConversationEmailNotifications(
   const unsubscribe = store.subscribeNotifications((userId, text, href) => {
     if (!isMessageNotification(text)) return;
     if (!sendEmail) return skip(userId, href, "Почта не настроена на сервере");
-    if (!text.startsWith("Новое сообщение: ")) return skip(userId, href, "Для сообщений, написанных через бота, письмо не отправляется");
     if (!href.startsWith("/dashboard/messages/")) return skip(userId, href, "Письма для этого вида переписки не отправляются");
     const key = `${userId}: ${href}`;
     const existing = pending.get(key);
