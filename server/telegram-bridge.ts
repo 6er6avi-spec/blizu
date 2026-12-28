@@ -405,6 +405,7 @@ export function registerTelegramBridge(
         store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
           messageId, conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
+        recordPm104ConversationMessage(store, conversationId, link.userId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
