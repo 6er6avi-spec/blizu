@@ -14,7 +14,7 @@ export function ProfileEditor({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ["account-profile", user.id],
     queryFn: ({ signal }) =>
-      api<{ profile: AccountProfile; rating: number; reviewCount: number; reviews: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; orderTitle: string }[] }>("/profile", { signal }),
+      api<{ profile: AccountProfile; rating: number; reviewCount: number; reviews: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; reviewerRating: number; reviewerReviewCount: number; orderTitle: string }[] }>("/profile", { signal }),
   });
   return (
     <div className="profile-settings">
@@ -37,7 +37,7 @@ export function ProfileEditor({ user }: { user: User }) {
           <p className="profile-rating">{query.data.reviewCount ? `⭐ ${query.data.rating.toFixed(1)} · ${query.data.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
           {query.data.reviews.map((review) => (
             <article className="profile-review" key={review.id}>
-              <strong>{review.reviewerName} · ⭐ {review.rating}</strong>
+              <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
               <p>{review.orderTitle}</p>
               {review.text && <p className="preserve-lines">{review.text}</p>}
             </article>
