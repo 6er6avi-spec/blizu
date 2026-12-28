@@ -92,9 +92,6 @@ export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   telegram: string;
   viber: string;
   showListingContacts: boolean;
-  rating?: number;
-  reviewCount?: number;
-  reviews?: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; orderTitle: string }[];
 };
 export type Listing = {
   id: string;
