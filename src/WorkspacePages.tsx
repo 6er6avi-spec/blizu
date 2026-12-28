@@ -156,10 +156,6 @@ export function WorkspaceFrame({
               <MapPin size={14} />
               {cityName(user.city, language)}
             </span>
-            <span className="profile-rating">
-              <ShieldCheck size={14} />
-              {user.rating > 0 ? `${tr("Рейтинг")} ${user.rating.toFixed(1)}` : tr("Нет отзывов")}
-            </span>
           </div>
         </aside>
         <div className="workspace-content">{children}</div>
