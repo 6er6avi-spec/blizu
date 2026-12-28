@@ -62,6 +62,7 @@ import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import { expandServiceArea } from "../shared/service-area.js";
 import { markConversationActive } from "./conversation-presence.js";
 import { registerMessengerInterestRoutes } from "./messenger-interest.js";
+import { registerListingDescriptionRoute } from "./perplexity-listing.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
@@ -168,6 +169,7 @@ export type AppOptions = {
   staleHours?: number;
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
+  perplexityApiKey?: string;
   requireCharter?: boolean;
   charterVersion?: string;
   emailCodePepper?: string;
@@ -464,6 +466,7 @@ export function createApp(options: AppOptions = {}) {
       demo,
       deliveryEnabled,
       assistantEnabled: !!options.assistant,
+      listingAiEnabled: !!options.perplexityApiKey,
       categories: CATEGORIES,
       cities: CITIES,
       stats: {
@@ -1286,6 +1289,8 @@ export function createApp(options: AppOptions = {}) {
     return { items: attachListingSources(store, items), total };
   }
   if (options.assistant) registerAssistant(app, options.assistant, findListings, store);
+  if (options.perplexityApiKey)
+    registerListingDescriptionRoute(app, options.perplexityApiKey, requireUser);
   app.get("/api/listings", (req, res) => {
     res.json(findListings(req.query));
   });
