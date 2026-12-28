@@ -870,7 +870,7 @@ export function createApp(options: AppOptions = {}) {
       profile,
       rating: req.user!.rating,
       reviewCount: store.get<{ n: number }>("SELECT COUNT(*) n FROM order_reviews WHERE revieweeId=?", id)?.n ?? 0,
-      reviews: store.all("SELECT r.id,r.orderId,r.rating,r.text,r.createdAt,u.name reviewerName,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC", id),
+      reviews: store.all("SELECT r.id,r.orderId,r.rating,r.text,r.createdAt,u.name reviewerName,u.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=u.id) reviewerReviewCount,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC", id),
     });
   });
   app.patch("/api/profile", requireUser, (req: AuthRequest, res) => {
@@ -1409,7 +1409,7 @@ export function createApp(options: AppOptions = {}) {
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
-      reviews: store.all("SELECT r.id,r.rating,r.text,r.createdAt,u.name reviewerName,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC LIMIT 50", id),
+      reviews: store.all("SELECT r.id,r.rating,r.text,r.createdAt,u.name reviewerName,u.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=u.id) reviewerReviewCount,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC LIMIT 50", id),
       items: attachListingSources(store, items),
     });
   });
@@ -1917,7 +1917,7 @@ export function createApp(options: AppOptions = {}) {
     const order = accessibleOrder(String(req.params.id), req.user!);
     res.json({
       order,
-      reviews: store.all("SELECT r.id,r.orderId,r.reviewerId,r.revieweeId,r.rating,r.text,r.createdAt,reviewer.name reviewerName,reviewee.name revieweeName FROM order_reviews r JOIN users reviewer ON reviewer.id=r.reviewerId JOIN users reviewee ON reviewee.id=r.revieweeId WHERE r.orderId=? ORDER BY r.createdAt,r.id", order.id),
+      reviews: store.all("SELECT r.id,r.orderId,r.reviewerId,r.revieweeId,r.rating,r.text,r.createdAt,reviewer.name reviewerName,reviewer.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=reviewer.id) reviewerReviewCount,reviewee.name revieweeName FROM order_reviews r JOIN users reviewer ON reviewer.id=r.reviewerId JOIN users reviewee ON reviewee.id=r.revieweeId WHERE r.orderId=? ORDER BY r.createdAt,r.id", order.id),
       myReview: store.get("SELECT id,rating,text,createdAt FROM order_reviews WHERE orderId=? AND reviewerId=?", order.id, req.user!.id) ?? null,
       events: store.all(
         "SELECT * FROM events WHERE orderId=? ORDER BY createdAt,rowid",
