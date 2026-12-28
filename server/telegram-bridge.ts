@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import sharp from "sharp";
 import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
@@ -85,9 +87,11 @@ export function registerTelegramBridge(
   app: Express,
   store: Store,
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
-  options: { botToken: string; botUsername: string; webhookSecret: string; appOrigin: string },
+  options: { botToken: string; botUsername: string; webhookSecret: string; appOrigin: string; uploadDir?: string },
 ) {
   createTelegramLoginTable(store);
+  const conversationUploadDir = resolve(options.uploadDir || process.env.DATA_DIR || ".", "conversations");
+  mkdirSync(conversationUploadDir, { recursive: true });
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS telegram_chat_links (
       userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -189,7 +193,7 @@ export function registerTelegramBridge(
     res.json({ ok: true, connected: false });
   });
 
-  app.post("/api/webhooks/telegram", (req, res) => {
+  app.post("/api/webhooks/telegram", async (req, res) => {
     if (!verifyTelegramWebhookSecret(req.get("x-telegram-bot-api-secret-token"), options.webhookSecret)) {
       res.status(401).json({ error: "Unauthorized" });
       return;
