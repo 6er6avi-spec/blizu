@@ -82,6 +82,7 @@ export type User = {
   role: Role;
   contact: string;
   rating: number;
+  reviewCount?: number;
   verified: boolean;
   isOperator: boolean;
   charterAccepted?: boolean;
@@ -108,6 +109,7 @@ export type Listing = {
   tags: string[];
   providerName: string;
   providerRating: number;
+  providerReviewCount?: number;
   providerVerified: boolean;
   providerBio?: string;
   reviewCount: number;
@@ -193,6 +195,10 @@ export type Order = {
   updatedAt: string;
   createdAt: string;
   requestId: string | null;
+  customerRating?: number;
+  providerRating?: number;
+  customerReviewCount?: number;
+  providerReviewCount?: number;
 };
 export type OrderEvent = {
   id: string;
@@ -251,4 +257,7 @@ export type OrderDetail = {
   events: OrderEvent[];
   messages: Message[];
   incident: Incident | null;
+  reviews?: OrderReview[];
+  myReview?: OrderReview | null;
 };
+export type OrderReview = { id: string; orderId: string; reviewerId: string; revieweeId: string; rating: number; text: string; createdAt: string; reviewerName?: string; revieweeName?: string };
