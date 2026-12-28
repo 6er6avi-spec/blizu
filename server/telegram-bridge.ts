@@ -4,6 +4,7 @@ import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
 import { now } from "./db.js";
+import { recordPm104ConversationMessage } from "./pm104-response-timeout.js";
 import { HttpError } from "./errors.js";
 import { newTraceId, withTrace, type LogInput } from "./logs.js";
 import {
