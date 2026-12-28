@@ -1098,6 +1098,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
   const toast = useToast();
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ["order", id, user?.id],
     queryFn: () => api<OrderDetail>(`/orders/${id}`),
@@ -1118,6 +1120,10 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
       refresh();
       toast(tr("Статус заказа обновлён"));
     },
+  });
+  const review = useMutation({
+    mutationFn: () => api(`/orders/${id}/review`, { method: "POST", body: json({ rating: reviewRating, text: reviewText }) }),
+    onSuccess: () => { refresh(); toast(tr("Отзыв опубликован")); },
   });
   const send = useMutation({
     mutationFn: () =>
@@ -1224,6 +1230,22 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               </button>
             )}
             <FormError message={status.error?.message} />
+            {order.status === "completed" && !data.myReview && user.id !== order.customerId && user.id !== order.providerId ? null : null}
+            {order.status === "completed" && !data.myReview && (owner || order.providerId === user.id) && (
+              <form className="review-form" onSubmit={(event) => { event.preventDefault(); review.mutate(); }}>
+                <h3>{tr("Оцените участника сделки")}</h3>
+                <label>{tr("Оценка")}
+                  <select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}>
+                    {[5,4,3,2,1].map((value) => <option key={value} value={value}>{value} ⭐</option>)}
+                  </select>
+                </label>
+                <textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={1500} placeholder={tr("Расскажите о сотрудничестве (необязательно)")} />
+                <button className="button primary" disabled={review.isPending}>{review.isPending ? tr("Публикуем…") : tr("Опубликовать отзыв")}</button>
+                <FormError message={review.error?.message} />
+              </form>
+            )}
+            {data.myReview && <p className="muted small">{tr("Вы уже оставили отзыв по этой сделке")}: ⭐ {data.myReview.rating}</p>}
+            {!!data.reviews?.length && <div className="order-reviews"><h3>{tr("Отзывы по сделке")}</h3>{data.reviews.map((item) => <article key={item.id}><strong>{item.reviewerName} → {item.revieweeName} · ⭐ {item.rating}</strong>{item.text && <p>{item.text}</p>}<small>{date(item.createdAt)}</small></article>)}</div>}
           </section>
           {incident && (
             <section className="content-card incident-card">
@@ -1348,7 +1370,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
-                <strong>{order.providerName}</strong>
+                <strong>{order.providerName} · {order.providerReviewCount ? `⭐ ${Number(order.providerRating ?? 0).toFixed(1)} (${order.providerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Исполнитель")}</span>
                 <p>{order.providerContact}</p>
               </div>
@@ -1356,7 +1378,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="contact-block">
               <span className="mini-avatar">{order.customerName[0]}</span>
               <div>
-                <strong>{order.customerName}</strong>
+                <strong>{order.customerName} · {order.customerReviewCount ? `⭐ ${Number(order.customerRating ?? 0).toFixed(1)} (${order.customerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Заказчик")}</span>
                 <p>{order.customerContact}</p>
               </div>
