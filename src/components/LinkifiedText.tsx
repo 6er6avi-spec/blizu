@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import "./linkified-text.css";
 
 const URL_PATTERN = /https:\/\/[^\s<>"']+/gi;
 const TRAILING_PUNCTUATION = /[.,!?;:]+$/;
@@ -42,6 +41,7 @@ export function LinkifiedText({
         href={safe.href}
         target="_blank"
         rel="noopener noreferrer"
+        style={{ color: "var(--link, #1769aa)", textDecoration: "underline", textUnderlineOffset: "0.15em", overflowWrap: "anywhere", wordBreak: "break-word" }}
       >
         {safe.href}
       </a>,
@@ -50,7 +50,13 @@ export function LinkifiedText({
     lastIndex = end;
   }
 
-  if (lastIndex === 0) return <p className={className}>{children}</p>;
   if (lastIndex < children.length) nodes.push(children.slice(lastIndex));
-  return <p className={`linkified-text ${className ?? ""}`.trim()}>{nodes}</p>;
+  return (
+    <p className={[
+      "linkified-text",
+      className,
+    ].filter(Boolean).join(" ")} style={{ overflowWrap: "anywhere", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
+      {nodes}
+    </p>
+  );
 }
