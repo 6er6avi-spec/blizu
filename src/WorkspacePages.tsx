@@ -187,6 +187,8 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
       : order.customerId === user.id
         ? order.providerName
         : order.customerName;
+  const personRating = user.role === "arbiter" ? null : order.customerId === user.id ? order.providerRating : order.customerRating;
+  const personReviewCount = user.role === "arbiter" ? 0 : order.customerId === user.id ? order.providerReviewCount ?? 0 : order.customerReviewCount ?? 0;
   return (
     <li>
       <Link className="workspace-order-row" to={`/orders/${order.id}`}>
@@ -206,7 +208,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
             {cityName(order.city, language)}
           </span>
           <h3>{order.title}</h3>
-          <span className="order-row-person">{person}</span>
+          <span className="order-row-person">{person}{user.role !== "arbiter" && (personReviewCount ? ` · ⭐ ${Number(personRating ?? 0).toFixed(1)} (${personReviewCount})` : ` · ${tr("Нет отзывов")}`)}</span>
           {action?.status === "completed" && (
             <span className="order-row-next">
               {tr(action.label)}
