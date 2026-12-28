@@ -7,6 +7,7 @@ import { createResendLoginCodeSender } from "./email-auth.js";
 import { attachConversationEmailNotifications, createResendConversationEmailSender } from "./email-notifications.js";
 import { attachRealtimeNotifications } from "./realtime.js";
 import { attachWebPushNotifications } from "./web-push.js";
+import { attachPm104NotificationChannels, checkPm104Timeouts } from "./pm104-response-timeout.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
@@ -94,7 +95,7 @@ const closeWebPush = attachWebPushNotifications(store, {
   privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   subject: process.env.VAPID_SUBJECT ?? "mailto:admin@blizu.club",
 });
-const closeConversationEmails = attachConversationEmailNotifications(
+const closePm104Notifications = attachPm104NotificationChannels(store, {\n  botToken: process.env.TELEGRAM_BOT_TOKEN,\n  resendApiKey: process.env.RESEND_API_KEY,\n  emailFrom: process.env.EMAIL_FROM,\n  origin: process.env.APP_ORIGIN ?? "http://localhost:5173",\n});\nconst closeConversationEmails = attachConversationEmailNotifications(
   store,
   sendConversationEmail,
   process.env.APP_ORIGIN ?? "http://localhost:5173",
@@ -102,7 +103,7 @@ const closeConversationEmails = attachConversationEmailNotifications(
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
-    checkStaleOrders();
+    checkStaleOrders();\n    checkPm104Timeouts(store);
   } catch (error) {
     store.logError(error, { details: { kind: "delivery watchdog" } });
   }
@@ -113,7 +114,7 @@ const shutdown = () => {
   clearInterval(timer);
   closeRealtime();
   closeWebPush();
-  closeConversationEmails();
+  closeConversationEmails();\n  closePm104Notifications();
   server.close(() => {
     store.close();
     process.exit(0);
