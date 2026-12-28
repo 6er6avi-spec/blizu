@@ -185,7 +185,7 @@ export function attachPm104NotificationChannels(
         user.email,
         "Уведомление Blizu о сроке ответа",
         `Здравствуйте, ${user.name}!\n\n${text}\n\nОткрыть Blizu: ${origin}${href}`,
-      ).catch((error) => store.logError(error, { action: "pm104.email", userId }));
+      ).catch((error) => store.logError(error, { action: "email.response", userId }));
     }
     if (options.botToken) {
       const link = store.get<{ chatId: string }>(
@@ -204,7 +204,7 @@ export function attachPm104NotificationChannels(
           signal: AbortSignal.timeout(10_000),
         }).then(async (response) => {
           if (!response.ok) throw new Error(`Telegram ответил ${response.status}`);
-        }).catch((error) => store.logError(error, { action: "pm104.telegram", userId }));
+        }).catch((error) => store.logError(error, { action: "telegram.response", userId }));
       }
     }
   });
