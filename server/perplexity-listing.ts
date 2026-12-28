@@ -34,7 +34,7 @@ export function listingDescriptionPrompt(input: ListingDescriptionInput) {
     "Title: " + input.title,
     "Category: " + input.category,
     "City/service area: " + input.city,
-    "Price: " + (/^\\d+(?:[.,]\\d+)?$/.test(input.price) ? input.price + " EUR" : input.price || "not specified"),
+    "Price: " + (/^\d+(?:[.,]\d+)?$/.test(input.price) ? input.price + " EUR" : input.price || "not specified"),
     "Price unit: " + (input.unit || "услуга"),
     "Author notes: " + (input.description || "No additional notes"),
   ].join("\n");
