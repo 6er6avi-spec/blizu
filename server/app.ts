@@ -857,7 +857,7 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
-    const profile: AccountProfile & { rating: number; reviewCount: number; reviews: unknown[] } = {
+    const profile: AccountProfile & { rating: number; reviewCount: number } = {
       name,
       city,
       contact,
