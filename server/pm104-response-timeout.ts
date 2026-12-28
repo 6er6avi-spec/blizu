@@ -27,7 +27,8 @@ function localParts(date: Date) {
 
 /** Add four hours only while Montenegro local time is inside 08:00–22:00. */
 export function responseDeadline(openedAt: string | Date): string {
-  const cursor = new Date(openedAt);
+  const start = openedAt instanceof Date ? new Date(openedAt.getTime()) : new Date(openedAt);
+  const cursor = new Date(start);
   if (!Number.isFinite(cursor.getTime())) throw new Error("Invalid response timer start.");
   let remaining = RESPONSE_MINUTES;
   cursor.setSeconds(0, 0);
@@ -35,7 +36,7 @@ export function responseDeadline(openedAt: string | Date): string {
     cursor.setTime(cursor.getTime() + 60_000);
     const { hour } = localParts(cursor);
     if (hour >= WORK_START && hour < WORK_END) remaining--;
-    if (cursor.getTime() - new Date(openedAt).getTime() > 10 * 24 * 60 * 60_000)
+    if (cursor.getTime() - start.getTime() > 10 * 24 * 60 * 60_000)
       throw new Error("Could not calculate response deadline.");
   }
   return cursor.toISOString();
@@ -75,9 +76,10 @@ export function recordPm104ConversationMessage(store: Store, conversationId: str
   const at = new Date().toISOString();
   if (authorId === thread.providerId) {
     store.run(
-      "UPDATE pm104_response_timers SET respondedAt=COALESCE(respondedAt,?) WHERE conversationId=? AND missedAt IS NULL",
+      "UPDATE pm104_response_timers SET respondedAt=COALESCE(respondedAt,?) WHERE conversationId=? AND missedAt IS NULL AND dueAt>?",
       at,
       conversationId,
+      at,
     );
     return;
   }
