@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Store } from "./db.js";
 
 const ZONE = "Europe/Podgorica";
