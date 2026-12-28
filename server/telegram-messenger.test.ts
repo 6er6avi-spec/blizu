@@ -35,9 +35,19 @@ test("only private human text messages are normalized", () => {
   assert.equal(parseTelegramPrivateTextUpdate({ update_id: 2, message: {
     chat: { id: 1, type: "private" }, from: { id: 1, is_bot: true }, text: "hi",
   } }), null);
-  assert.equal(parseTelegramPrivateTextUpdate({ update_id: 3, message: {
-    chat: { id: 1, type: "private" }, from: { id: 1 }, photo: [],
-  } }), null);
+  const photo = parseTelegramPrivateTextUpdate({ update_id: 3, message: {
+    chat: { id: 1, type: "private" }, from: { id: 1 },
+    photo: [{ file_id: "small", file_size: 100 }, { file_id: "large", file_size: 200 }],
+    caption: "  Подпись к фото  ",
+  } });
+  assert.equal(photo?.photoFileId, "large");
+  assert.equal(photo?.text, "Подпись к фото");
+  assert.equal(photo?.photoFileSize, 200);
+  const unsupported = parseTelegramPrivateTextUpdate({ update_id: 5, message: {
+    chat: { id: 1, type: "private" }, from: { id: 1 },
+    document: { file_id: "doc", file_size: 10 },
+  } });
+  assert.equal(unsupported?.unsupportedMedia, "document");
   assert.equal(parseTelegramPrivateTextUpdate({ update_id: 4, message: {
     chat: { id: 1, type: "private" }, from: { id: 1 }, text: " ".repeat(4),
   } }), null);

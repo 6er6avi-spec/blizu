@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import sharp from "sharp";
 import type { Express, NextFunction, Response } from "express";
 import type { AuthRequest } from "./app.js";
 import type { Store } from "./db.js";
@@ -85,9 +87,11 @@ export function registerTelegramBridge(
   app: Express,
   store: Store,
   requireUser: (req: AuthRequest, res: Response, next: NextFunction) => void,
-  options: { botToken: string; botUsername: string; webhookSecret: string; appOrigin: string },
+  options: { botToken: string; botUsername: string; webhookSecret: string; appOrigin: string; uploadDir?: string },
 ) {
   createTelegramLoginTable(store);
+  const conversationUploadDir = resolve(options.uploadDir || process.env.DATA_DIR || ".", "conversations");
+  mkdirSync(conversationUploadDir, { recursive: true });
   store.db.exec(`
     CREATE TABLE IF NOT EXISTS telegram_chat_links (
       userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -189,7 +193,7 @@ export function registerTelegramBridge(
     res.json({ ok: true, connected: false });
   });
 
-  app.post("/api/webhooks/telegram", (req, res) => {
+  app.post("/api/webhooks/telegram", async (req, res) => {
     if (!verifyTelegramWebhookSecret(req.get("x-telegram-bot-api-secret-token"), options.webhookSecret)) {
       res.status(401).json({ error: "Unauthorized" });
       return;
@@ -209,6 +213,53 @@ export function registerTelegramBridge(
     }
 
     const startToken = parseTelegramStartToken(update.text);
+    let photoPath: string | null = null;
+    let photoFileName: string | null = null;
+    let photoFailure: string | null = null;
+    if (update.photoFileId) {
+      const linked = store.get<{ userId: string }>(
+        "SELECT userId FROM telegram_chat_links WHERE chatId=? AND revokedAt IS NULL", update.chatId,
+      );
+      if (!linked) {
+        store.log({ action: "message.received", result: "skipped", reason: "Фото отправлено из неподключённого Telegram", details: { source: "bot" } });
+        res.sendStatus(200);
+        return;
+      }
+      if ((update.photoFileSize ?? 0) > 5 * 1024 * 1024) {
+        photoFailure = "Фото слишком большое. Максимальный размер изображения — 5 МБ. Отправьте файл меньшего размера.";
+      } else if (!options.botToken) {
+        photoFailure = "Не удалось принять фото: Telegram временно недоступен. Попробуйте позже.";
+      } else {
+        try {
+          const fileInfoResponse = await fetch(
+            "https://api.telegram.org/bot" + options.botToken + "/getFile?file_id=" + encodeURIComponent(update.photoFileId),
+            { signal: AbortSignal.timeout(8000) },
+          );
+          const fileInfo = await fileInfoResponse.json().catch(() => null) as
+            { ok?: boolean; result?: { file_path?: string; file_size?: number } } | null;
+          const filePath = fileInfo?.result?.file_path;
+          if (!fileInfoResponse.ok || !fileInfo?.ok || typeof filePath !== "string" ||
+              !/^[A-Za-z0-9_./-]+$/.test(filePath) || filePath.includes("..") ||
+              (fileInfo.result?.file_size ?? 0) > 5 * 1024 * 1024) {
+            throw new Error("Telegram photo file is unavailable or exceeds the size limit");
+          }
+          const imageResponse = await fetch(
+            "https://api.telegram.org/file/bot" + options.botToken + "/" + filePath,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          if (!imageResponse.ok) throw new Error("Telegram photo download failed");
+          const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+          if (!imageBuffer.length || imageBuffer.length > 5 * 1024 * 1024) throw new Error("Telegram photo exceeds the size limit");
+          const normalized = await sharp(imageBuffer, { limitInputPixels: 20_000_000 }).rotate().jpeg({ quality: 82 }).toBuffer();
+          photoFileName = randomUUID() + ".jpg";
+          photoPath = resolve(conversationUploadDir, photoFileName);
+          writeFileSync(photoPath, normalized, { flag: "wx" });
+        } catch (error) {
+          store.logError(error, { action: "message.received", userId: linked.userId, details: { source: "bot" } });
+          photoFailure = "Не удалось обработать это фото. Отправьте изображение JPG, PNG или WebP размером до 5 МБ.";
+        }
+      }
+    }
     let linkedUserId: string | null = null;
     let replyConversationId: string | null = null;
     let replyMessageId: string | null = null;
@@ -291,6 +342,14 @@ export function registerTelegramBridge(
           return;
         }
         linkedUserId = link.userId;
+        if (update.unsupportedMedia) {
+          botReply = "Этот тип файла пока не поддерживается. Отправьте фотографию как изображение JPG, PNG или WebP размером до 5 МБ.";
+          return;
+        }
+        if (update.photoFileId && (!photoPath || !photoFileName)) {
+          botReply = photoFailure ?? "Не удалось принять фото. Попробуйте отправить его ещё раз.";
+          return;
+        }
         const logCommand = (command: string, result: LogInput["result"] = "ok", reason = "", conversationId?: string) =>
           store.log({
             action: "bot.command", userId: link.userId, result, reason, conversationId,
@@ -405,22 +464,33 @@ export function registerTelegramBridge(
         const at = now();
         store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
           messageId, conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
+        if (photoFileName) store.run(
+          "INSERT INTO conversation_message_attachments (messageId,fileName,mimeType,createdAt) VALUES (?,?,?,?)",
+          messageId, photoFileName, "image/jpeg", at,
+        );
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
         recordPm104ConversationMessage(store, conversationId, link.userId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
         store.refresh(link.userId);
-        void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
+        if (photoPath)
+          void sendTelegramConversationPhoto(store, options.botToken, recipient, messageId, conversationId, photoPath, update.text);
+        else
+          void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
         replyMessageId = messageId;
         replyConversationId = conversationId;
       });
     } catch (error) {
+      if (photoPath) { try { unlinkSync(photoPath); } catch {} }
       store.logError(error, { userId: linkedUserId, details: { source: "bot" } });
       res.sendStatus(200);
       return;
     }
 
+    if (photoPath && !replyConversationId) {
+      try { unlinkSync(photoPath); } catch {}
+    }
     const reply = (text: string, about: Omit<TelegramSend, "purpose"> = {}) =>
       void callTelegram(store, options.botToken, { chat_id: update.chatId, text }, { userId: linkedUserId, ...about, purpose: "reply" });
     if (!options.botToken) {
