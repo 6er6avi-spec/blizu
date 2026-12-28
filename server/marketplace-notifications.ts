@@ -32,7 +32,7 @@ export function attachMarketplaceEventNotifications(store: Store, options: Optio
       notificationId, channel, at, at,
     );
     if (!claim.changes) return;
-    const about = { userId, messageId: notificationId, details: { purpose: "marketplace_event", channel } };
+    const about = { userId, messageId: notificationId };
     const mark = (status: "sent" | "failed" | "unknown" | "skipped") =>
       store.run("UPDATE marketplace_notification_deliveries SET status=?,updatedAt=? WHERE notificationId=? AND channel=? AND status='sending'",
         status, now(), notificationId, channel);
