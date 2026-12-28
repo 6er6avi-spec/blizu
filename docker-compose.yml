@@ -16,6 +16,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
       LLM_KEEP_WARM: ${LLM_KEEP_WARM:-true}
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-45000}
+      PERPLEXITY_API_KEY: ${PERPLEXITY_API_KEY:-}
       DELIVERY_STALE_HOURS: ${DELIVERY_STALE_HOURS:-72}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Set the arbiter email}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set a strong arbiter password}
