@@ -95,7 +95,13 @@ const closeWebPush = attachWebPushNotifications(store, {
   privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   subject: process.env.VAPID_SUBJECT ?? "mailto:admin@blizu.club",
 });
-const closePm104Notifications = attachPm104NotificationChannels(store, {\n  botToken: process.env.TELEGRAM_BOT_TOKEN,\n  resendApiKey: process.env.RESEND_API_KEY,\n  emailFrom: process.env.EMAIL_FROM,\n  origin: process.env.APP_ORIGIN ?? "http://localhost:5173",\n});\nconst closeConversationEmails = attachConversationEmailNotifications(
+const closePm104Notifications = attachPm104NotificationChannels(store, {
+  botToken: process.env.TELEGRAM_BOT_TOKEN,
+  resendApiKey: process.env.RESEND_API_KEY,
+  emailFrom: process.env.EMAIL_FROM,
+  origin: process.env.APP_ORIGIN ?? "http://localhost:5173",
+});
+const closeConversationEmails = attachConversationEmailNotifications(
   store,
   sendConversationEmail,
   process.env.APP_ORIGIN ?? "http://localhost:5173",
@@ -103,7 +109,8 @@ const closePm104Notifications = attachPm104NotificationChannels(store, {\n  botT
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
-    checkStaleOrders();\n    checkPm104Timeouts(store);
+    checkStaleOrders();
+    checkPm104Timeouts(store);
   } catch (error) {
     store.logError(error, { details: { kind: "delivery watchdog" } });
   }
@@ -114,7 +121,8 @@ const shutdown = () => {
   clearInterval(timer);
   closeRealtime();
   closeWebPush();
-  closeConversationEmails();\n  closePm104Notifications();
+  closeConversationEmails();
+  closePm104Notifications();
   server.close(() => {
     store.close();
     process.exit(0);
