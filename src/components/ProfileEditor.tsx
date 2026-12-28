@@ -14,7 +14,7 @@ export function ProfileEditor({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ["account-profile", user.id],
     queryFn: ({ signal }) =>
-      api<{ profile: AccountProfile }>("/profile", { signal }),
+      api<{ profile: AccountProfile; rating: number; reviewCount: number; reviews: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; orderTitle: string }[] }>("/profile", { signal }),
   });
   return (
     <div className="profile-settings">
@@ -34,8 +34,8 @@ export function ProfileEditor({ user }: { user: User }) {
       {!query.isPending && !query.error && (
         <section className="profile-panel glass-panel" aria-labelledby="profile-reviews">
           <h2 id="profile-reviews">{tr("Репутация")}</h2>
-          <p className="profile-rating">{query.data.profile.reviewCount ? `⭐ ${Number(query.data.profile.rating ?? 0).toFixed(1)} · ${query.data.profile.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
-          {query.data.profile.reviews?.map((review) => (
+          <p className="profile-rating">{query.data.reviewCount ? `⭐ ${query.data.rating.toFixed(1)} · ${query.data.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
+          {query.data.reviews.map((review) => (
             <article className="profile-review" key={review.id}>
               <strong>{review.reviewerName} · ⭐ {review.rating}</strong>
               <p>{review.orderTitle}</p>
@@ -250,7 +250,6 @@ function ProfileForm({
         body: json({ name: draft.name, city: draft.city, contact: draft.contact, bio: draft.bio, telegram: draft.telegram, viber: draft.viber, showListingContacts: draft.showListingContacts }),
       }),
     onSuccess: async (result) => {
-      const savedProfile: AccountProfile = { ...result.profile, rating: profile.rating, reviewCount: profile.reviewCount, reviews: profile.reviews };
       await client.cancelQueries({ queryKey: ["me"] });
       if (
         client.getQueryData<{ user: User | null }>(["me"])?.user?.id !== user.id
@@ -258,9 +257,9 @@ function ProfileForm({
         return;
       client.setQueryData(["me"], { user: result.user });
       client.setQueryData(["account-profile", user.id], {
-        profile: savedProfile,
+        profile: result.profile,
       });
-      setDraft(savedProfile);
+      setDraft(result.profile);
       for (const key of [
         "listings",
         "listing",
