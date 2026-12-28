@@ -1,4 +1,5 @@
 import { useUiText } from "./lib";
+import { LinkifiedText } from "./components/LinkifiedText";
 import {
   useEffect,
   useState,
@@ -427,7 +428,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
           </div>
           <section className="content-card">
             <h2>{tr("О задаче")}</h2>
-            <p className="preserve-lines">{item.description}</p>
+            <LinkifiedText className="preserve-lines" >{item.description}</LinkifiedText>
             {item.kind === "delivery" && (
               <div className="delivery-details">
                 <span>
@@ -974,7 +975,7 @@ function ListingDetail({
         </aside>
         <section className="listing-detail-description">
           <h2>{source ? tr("Описание объявления") : tr("Чем могу помочь")}</h2>
-          <p className="preserve-lines">{listing.description}</p>
+          <LinkifiedText className="preserve-lines">{listing.description}</LinkifiedText>
           {!!tags.length && (
             <div className="tag-list">
               {tags.map((tag) => (
