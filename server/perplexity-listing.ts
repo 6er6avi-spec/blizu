@@ -1,4 +1,4 @@
-import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { HttpError } from "./errors.js";
