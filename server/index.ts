@@ -107,6 +107,7 @@ const closeConversationEmails = attachConversationEmailNotifications(
   process.env.APP_ORIGIN ?? "http://localhost:5173",
 );
 checkStaleOrders();
+checkPm104Timeouts(store);
 const timer = setInterval(() => {
   try {
     checkStaleOrders();
