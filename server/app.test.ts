@@ -1363,6 +1363,7 @@ test("request → private offer → atomic selection → order, contacts and ser
       ),
       "the original offer text must be retained in the same conversation",
     );
+    await customer.post(`/api/orders/${orderId}/review`).send({ rating: 4, text: "До завершения сделки." }).expect(409);
     await customer
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "completed" })
@@ -1390,7 +1391,7 @@ test("request → private offer → atomic selection → order, contacts and ser
     assert.ok(!ratedListings.some((item: { providerId: string }) => item.providerId === "demo-provider"));
 
     const unrelated = request.agent(f.app);
-    await unrelated
+    const registered = await unrelated
       .post("/api/auth/register")
       .send({
         name: "Другой",
@@ -1401,6 +1402,7 @@ test("request → private offer → atomic selection → order, contacts and ser
         contact: "@other",
       })
       .expect(201);
+    assert.equal(registered.body.user.rating, 0);
     await unrelated.get(`/api/orders/${orderId}`).expect(403);
     await unrelated
       .post(`/api/orders/${orderId}/messages`)
