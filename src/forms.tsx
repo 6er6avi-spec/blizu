@@ -20,7 +20,7 @@ import { Field, FormError, Modal } from "./components/ui";
 import { AuthProviders } from "./components/AuthProviders";
 import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
 import { categoryName, cityName } from "./market-copy";
-import { chatStreamType, readJsonLines, type RequestDraft } from "../shared/assistant-stream";
+import type { RequestDraft } from "../shared/assistant-stream";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -588,7 +588,7 @@ export function CreateModal({
   const [aiError, setAiError] = useState("");
   const aiStatus = useQuery({
     queryKey: ["meta"],
-    queryFn: () => api<{ assistantEnabled?: boolean }>("/meta"),
+    queryFn: () => api<{ listingAiEnabled?: boolean }>("/meta"),
   });
   const listingForm = useRef<HTMLFormElement>(null);
   const qc = useQueryClient();
@@ -825,7 +825,7 @@ export function CreateModal({
               (kind === "listing" ? preset?.description : requestPreset?.description) ??
               ""
             }
-            required={kind !== "listing" || !aiStatus.data?.assistantEnabled}
+            required={kind !== "listing" || !aiStatus.data?.listingAiEnabled}
             minLength={kind === "listing" ? 20 : 15}
             maxLength={5000}
             rows={4}
@@ -838,7 +838,7 @@ export function CreateModal({
         </Field>
         {kind === "listing" && (
           <div className="form-stack">
-            {aiStatus.data?.assistantEnabled ? (
+            {aiStatus.data?.listingAiEnabled ? (
               <button
                 type="button"
                 className="button secondary full"
@@ -857,59 +857,21 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
-                    const response = await fetch("/api/assistant/chat", {
+                    const response = await api<{ description: string }>("/listings/ai-description", {
                       method: "POST",
-                      headers: {
-                        "Content-Type": "application/json",
-                        Accept: chatStreamType,
-                      },
-                      credentials: "same-origin",
                       body: json({
                         language,
-                        history: [],
-                        message: [
-                          "Напиши только текст описания для объявления на маркетплейсе Blizu.",
-                          "Не создавай черновик, не публикуй объявление и не вызывай инструменты.",
-                          "Используй исключительно указанные факты. Не придумывай опыт, гарантии, сроки, материалы, характеристики или условия.",
-                          "Если данных мало, сформулируй короткое нейтральное описание без новых фактов.",
-                          "Верни 2–4 предложения без заголовка и пояснений.",
-                          `Название: ${title}`,
-                          `Категория: ${String(values.category ?? selectedCategory)}`,
-                          `Город: ${String(values.city ?? user?.city ?? "Будва")}`,
-                          `Цена: ${String(values.price ?? "")} EUR`,
-                          `Единица цены: ${String(values.unit ?? "услуга")}`,
-                          `Черновые заметки автора: ${String(values.description ?? "")}`,
-                        ].join("\n"),
+                        title,
+                        description: String(values.description ?? ""),
+                        category: String(values.category ?? selectedCategory),
+                        city: String(values.city ?? user?.city ?? "Будва"),
+                        price: String(values.price ?? ""),
+                        unit: String(values.unit ?? "услуга"),
                       }),
                     });
-                    if (!response.ok || !response.body) {
-                      throw new Error(tr("Не удалось связаться с ИИ-помощником."));
-                    }
-                    let answer = "";
-                    let done = false;
-                    for await (const chunk of readJsonLines(response.body)) {
-                      if (!chunk || typeof chunk !== "object" || "error" in chunk) {
-                        throw new Error(tr("Ошибка ответа ИИ-помощника."));
-                      }
-                      if ("delta" in chunk && typeof chunk.delta === "string") {
-                        answer += chunk.delta;
-                      }
-                      if ("result" in chunk && chunk.result && typeof chunk.result === "object") {
-                        const result = chunk.result as { answer?: string; action?: unknown };
-                        if (result.action) {
-                          throw new Error(tr("ИИ вернул не текст описания. Попробуйте уточнить исходные данные."));
-                        }
-                        if (typeof result.answer === "string") answer = result.answer;
-                      }
-                      if ("done" in chunk && chunk.done === true) {
-                        done = true;
-                        break;
-                      }
-                    }
-                    if (!done) throw new Error(tr("ИИ не завершил подготовку описания."));
-                    const description = answer.trim();
-                    if (!description || description.length < 20) {
-                      throw new Error(tr("ИИ не смог подготовить описание. Добавьте несколько подробностей вручную."));
+                    const description = response.description.trim();
+                    if (description.length < 20) {
+                      throw new Error(tr("ИИ не смог подготовить описание. Добавьте подробности вручную."));
                     }
                     const next = { ...drafts, listing: { ...values, description } };
                     setDrafts(next);
