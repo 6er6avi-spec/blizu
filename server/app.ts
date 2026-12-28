@@ -296,7 +296,7 @@ export function createApp(options: AppOptions = {}) {
           .map((c) => `u.${c}`)
           .join(
             ",",
-          )},${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
+          )},(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) reviewCount,${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
         digest(token),
         now(),
       );
@@ -381,7 +381,7 @@ export function createApp(options: AppOptions = {}) {
       path: "/",
     });
     const user = store.get<User>(
-      `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
+      `SELECT ${userSelect},(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=users.id) reviewCount,${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
       userId,
     )!;
     store.log({ action: "auth.login", userId, details: { path: res.req.path } });
@@ -857,7 +857,7 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
-    const profile: AccountProfile = {
+    const profile: AccountProfile & { rating: number; reviewCount: number; reviews: unknown[] } = {
       name,
       city,
       contact,
@@ -865,6 +865,9 @@ export function createApp(options: AppOptions = {}) {
       telegram: details?.telegram ?? "",
       viber: details?.viber ?? "",
       showListingContacts: !!details?.showListingContacts,
+      rating: req.user!.rating,
+      reviewCount: store.get<{ n: number }>("SELECT COUNT(*) n FROM order_reviews WHERE revieweeId=?", id)?.n ?? 0,
+      reviews: store.all("SELECT r.id,r.orderId,r.rating,r.text,r.createdAt,u.name reviewerName,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC", id),
     };
     res.json({ profile });
   });
