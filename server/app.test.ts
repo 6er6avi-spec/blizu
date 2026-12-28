@@ -1716,13 +1716,6 @@ test("conversation email notifications batch messages and require a verified rea
       .send({ active: false }).expect(200);
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Первый ответ мастера" }).expect(201);
-    // Telegram creates the same message event with a different notification label.
-    // The email channel must depend on the event type, not on the display text.
-    f.store.notify("demo-customer", "Новое сообщение в Blizu", "/dashboard/messages/" + id);
-    await settle();
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].text, /Первое сообщение/);
-
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Последний ответ мастера" }).expect(201);
     await settle();
@@ -1733,12 +1726,19 @@ test("conversation email notifications batch messages and require a verified rea
     assert.match(sent[0].text, /https:\/\/test\.blizu\.club\/dashboard\/messages\//);
     assert.doesNotMatch(sent[0].text, /Первый ответ мастера/);
 
+    // Telegram creates the same message event with a different notification label.
+    // The email channel must depend on the event type, not on the display text.
+    f.store.notify("demo-customer", "Новое сообщение в Blizu", "/dashboard/messages/" + id);
+    await settle();
+    assert.equal(sent.length, 2);
+    assert.match(sent[1].text, /Последний ответ мастера/);
+
     await buyer.patch("/api/notification-preferences")
       .send({ emailMessages: false }).expect(200);
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Уведомления отключены" }).expect(201);
     await settle();
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
 
     await buyer.patch("/api/notification-preferences")
       .send({ emailMessages: true }).expect(200);
@@ -1746,7 +1746,7 @@ test("conversation email notifications batch messages and require a verified rea
     await author.post(`/api/conversations/${id}/messages`)
       .send({ text: "Неподтверждённый адрес" }).expect(201);
     await settle();
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
   } finally {
     detach();
     f.cleanup();
