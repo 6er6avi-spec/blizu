@@ -250,6 +250,7 @@ function ProfileForm({
         body: json({ name: draft.name, city: draft.city, contact: draft.contact, bio: draft.bio, telegram: draft.telegram, viber: draft.viber, showListingContacts: draft.showListingContacts }),
       }),
     onSuccess: async (result) => {
+      const savedProfile: AccountProfile = { ...result.profile, rating: profile.rating, reviewCount: profile.reviewCount, reviews: profile.reviews };
       await client.cancelQueries({ queryKey: ["me"] });
       if (
         client.getQueryData<{ user: User | null }>(["me"])?.user?.id !== user.id
@@ -257,9 +258,9 @@ function ProfileForm({
         return;
       client.setQueryData(["me"], { user: result.user });
       client.setQueryData(["account-profile", user.id], {
-        profile: result.profile,
+        profile: savedProfile,
       });
-      setDraft(result.profile);
+      setDraft(savedProfile);
       for (const key of [
         "listings",
         "listing",
