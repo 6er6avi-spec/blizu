@@ -255,7 +255,7 @@ export function registerTelegramBridge(
           photoPath = resolve(conversationUploadDir, photoFileName);
           writeFileSync(photoPath, normalized, { flag: "wx" });
         } catch (error) {
-          store.logError(error, { action: "message.received", userId: linked.userId, details: { source: "bot", media: "photo" } });
+          store.logError(error, { action: "message.received", userId: linked.userId, details: { source: "bot" } });
           photoFailure = "Не удалось обработать это фото. Отправьте изображение JPG, PNG или WebP размером до 5 МБ.";
         }
       }
