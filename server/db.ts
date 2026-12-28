@@ -32,7 +32,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
         password TEXT NOT NULL, city TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','provider','arbiter')),
-        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 5, verified INTEGER NOT NULL DEFAULT 0,
+        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0,
         createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
