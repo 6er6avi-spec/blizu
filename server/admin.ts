@@ -16,7 +16,7 @@ if (store.get("SELECT id FROM users WHERE email=?", email))
     "An account with this email already exists; no changes made.",
   );
 store.run(
-  "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+  "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
   randomUUID(),
   "Команда заботы blizu",
   email.toLowerCase(),

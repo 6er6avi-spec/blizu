@@ -378,22 +378,22 @@ export function ListingCard({
               aria-label={tr("Профиль с отметкой")}
             />
           )}
-          {!listing.source && listing.reviewCount > 0 && (
+          {!listing.source && (listing.providerReviewCount ?? 0) > 0 && (
             <span
               className="listing-provider-rating"
               aria-label={tr(
                 "Рейтинг {0}, отзывов: {1}",
                 listing.providerRating.toFixed(1),
-                listing.reviewCount,
+                listing.providerReviewCount ?? 0,
               )}
             >
               <Star size={12} fill="currentColor" />
               {listing.providerRating.toFixed(1)}
-              <span>({listing.reviewCount})</span>
+              <span>({listing.providerReviewCount ?? 0})</span>
             </span>
           )}
-          {!listing.source && listing.reviewCount === 0 && (
-            <span className="listing-no-reviews">{tr("Без отзывов")}</span>
+          {!listing.source && (listing.providerReviewCount ?? 0) === 0 && (
+            <span className="listing-no-reviews">{tr("Нет отзывов")}</span>
           )}
         </div>
       </div>

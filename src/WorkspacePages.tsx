@@ -108,7 +108,7 @@ export function WorkspaceFrame({
                 .map((n) => n[0])
                 .join("")}
             </span>
-            <strong>{user.name}</strong>
+            <strong>{user.name} · {user.reviewCount ? `⭐ ${user.rating.toFixed(1)} (${user.reviewCount})` : tr("Нет отзывов")}</strong>
             <span className="profile-role">
               {tr(roleNames[user.role])}
               {user.isOperator && tr(" · Оператор")}
@@ -156,10 +156,6 @@ export function WorkspaceFrame({
               <MapPin size={14} />
               {cityName(user.city, language)}
             </span>
-            <span className="profile-rating">
-              <ShieldCheck size={14} />
-              {tr("Рейтинг")} {user.rating.toFixed(1)}
-            </span>
           </div>
         </aside>
         <div className="workspace-content">{children}</div>
@@ -187,6 +183,8 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
       : order.customerId === user.id
         ? order.providerName
         : order.customerName;
+  const personRating = user.role === "arbiter" ? null : order.customerId === user.id ? order.providerRating : order.customerRating;
+  const personReviewCount = user.role === "arbiter" ? 0 : order.customerId === user.id ? order.providerReviewCount ?? 0 : order.customerReviewCount ?? 0;
   return (
     <li>
       <Link className="workspace-order-row" to={`/orders/${order.id}`}>
@@ -206,7 +204,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
             {cityName(order.city, language)}
           </span>
           <h3>{order.title}</h3>
-          <span className="order-row-person">{person}</span>
+          <span className="order-row-person">{person}{user.role !== "arbiter" && (personReviewCount ? ` · ⭐ ${Number(personRating ?? 0).toFixed(1)} (${personReviewCount})` : ` · ${tr("Нет отзывов")}`)}</span>
           {action?.status === "completed" && (
             <span className="order-row-next">
               {tr(action.label)}

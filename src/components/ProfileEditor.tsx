@@ -14,7 +14,7 @@ export function ProfileEditor({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ["account-profile", user.id],
     queryFn: ({ signal }) =>
-      api<{ profile: AccountProfile }>("/profile", { signal }),
+      api<{ profile: AccountProfile; rating: number; reviewCount: number; reviews: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; reviewerRating: number; reviewerReviewCount: number; orderTitle: string }[] }>("/profile", { signal }),
   });
   return (
     <div className="profile-settings">
@@ -30,6 +30,19 @@ export function ProfileEditor({ user }: { user: User }) {
         <ErrorState error={query.error} retry={query.refetch} />
       ) : (
         <ProfileForm user={user} profile={query.data.profile} />
+      )}
+      {!query.isPending && !query.error && (
+        <section className="profile-panel glass-panel" aria-labelledby="profile-reviews">
+          <h2 id="profile-reviews">{tr("Репутация")}</h2>
+          <p className="profile-rating">{query.data.reviewCount ? `⭐ ${query.data.rating.toFixed(1)} · ${query.data.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
+          {query.data.reviews.map((review) => (
+            <article className="profile-review" key={review.id}>
+              <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
+              <p>{review.orderTitle}</p>
+              {review.text && <p className="preserve-lines">{review.text}</p>}
+            </article>
+          ))}
+        </section>
       )}
       <section
         className="profile-panel glass-panel"
@@ -234,7 +247,7 @@ function ProfileForm({
     mutationFn: () =>
       api<{ profile: AccountProfile; user: User }>("/profile", {
         method: "PATCH",
-        body: json(draft),
+        body: json({ name: draft.name, city: draft.city, contact: draft.contact, bio: draft.bio, telegram: draft.telegram, viber: draft.viber, showListingContacts: draft.showListingContacts }),
       }),
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey: ["me"] });

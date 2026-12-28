@@ -1363,6 +1363,7 @@ test("request → private offer → atomic selection → order, contacts and ser
       ),
       "the original offer text must be retained in the same conversation",
     );
+    await customer.post(`/api/orders/${orderId}/review`).send({ rating: 4, text: "До завершения сделки." }).expect(409);
     await customer
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "completed" })
@@ -1375,8 +1376,22 @@ test("request → private offer → atomic selection → order, contacts and ser
       (await customer.get(`/api/orders/${orderId}`)).body.events.length,
       3,
     );
+    await customer.post(`/api/orders/${orderId}/review`).send({ rating: 4, text: "Работа выполнена хорошо." }).expect(201);
+    await customer.post(`/api/orders/${orderId}/review`).send({ rating: 5, text: "Повторный отзыв." }).expect(409);
+    const customerReview = (await customer.get(`/api/orders/${orderId}`)).body;
+    assert.equal(customerReview.order.providerRating, 4);
+    assert.equal(customerReview.order.providerReviewCount, 1);
+    assert.equal(customerReview.reviews.length, 1);
+    assert.equal(customerReview.myReview.rating, 4);
+    await provider.post(`/api/orders/${orderId}/review`).send({ rating: 5, text: "Отличный заказчик." }).expect(201);
+    const providerReview = (await provider.get(`/api/orders/${orderId}`)).body;
+    assert.equal(providerReview.order.customerRating, 5);
+    assert.equal(providerReview.order.customerReviewCount, 1);
+    const ratedListings = (await request(f.app).get("/api/listings?minRating=4.5").expect(200)).body.items;
+    assert.ok(!ratedListings.some((item: { providerId: string }) => item.providerId === "demo-provider"));
+
     const unrelated = request.agent(f.app);
-    await unrelated
+    const registered = await unrelated
       .post("/api/auth/register")
       .send({
         name: "Другой",
@@ -1387,6 +1402,7 @@ test("request → private offer → atomic selection → order, contacts and ser
         contact: "@other",
       })
       .expect(201);
+    assert.equal(registered.body.user.rating, 0);
     await unrelated.get(`/api/orders/${orderId}`).expect(403);
     await unrelated
       .post(`/api/orders/${orderId}/messages`)
@@ -1454,7 +1470,7 @@ test("photo evidence is private, invalid photos rejected, arbiter resolution is 
         "SELECT rating FROM users WHERE id=?",
         "demo-logistic",
       )?.rating,
-      4.7,
+      0,
     );
   } finally {
     f.cleanup();

@@ -469,12 +469,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   <div className="offer-top">
                     <span className="large-avatar">{o.providerName[0]}</span>
                     <div>
-                      <strong>{o.providerName}</strong>
-                      <span className="offer-rating">
-                        <Star size={12} fill="currentColor" />
-                        {o.providerRating.toFixed(1)}
-                        <span>{tr("Исполнитель")}</span>
-                      </span>
+                      <strong>{o.providerName} · {o.providerReviewCount ? `⭐ ${o.providerRating.toFixed(1)} (${o.providerReviewCount})` : tr("Нет отзывов")}</strong>
+                      <span className="offer-rating">{tr("Исполнитель")}</span>
                     </div>
                     <strong className="offer-price">{euro(o.price)}</strong>
                   </div>
@@ -799,13 +795,13 @@ function ListingDetail({
               Telegram
             </span>
           ) : (
-            listing.reviewCount > 0 && (
+            (listing.providerReviewCount ?? 0) > 0 ? (
               <span>
                 <Star size={14} fill="currentColor" />
-                {listing.providerRating.toFixed(1)} · {listing.reviewCount}{" "}
+                {listing.providerRating.toFixed(1)} · {listing.providerReviewCount}{" "}
                 {tr("оценок")}
               </span>
-            )
+            ) : <span>{tr("Нет отзывов")}</span>
           )}
           <time dateTime={listing.createdAt}>
             <Clock3 size={14} />
@@ -1098,6 +1094,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
   const toast = useToast();
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ["order", id, user?.id],
     queryFn: () => api<OrderDetail>(`/orders/${id}`),
@@ -1117,6 +1115,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: () => {
       refresh();
       toast(tr("Статус заказа обновлён"));
+    },
+  });
+  const review = useMutation({
+    mutationFn: () => api(`/orders/${id}/review`, { method: "POST", body: json({ rating: reviewRating, text: reviewText }) }),
+    onSuccess: () => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["account-profile"] });
+      qc.invalidateQueries({ queryKey: ["provider"] });
+      qc.invalidateQueries({ queryKey: ["listings"] });
+      toast(tr("Отзыв опубликован"));
     },
   });
   const send = useMutation({
@@ -1224,6 +1232,21 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               </button>
             )}
             <FormError message={status.error?.message} />
+            {order.status === "completed" && !data.myReview && (owner || order.providerId === user.id) && (
+              <form className="review-form" onSubmit={(event) => { event.preventDefault(); review.mutate(); }}>
+                <h3>{tr("Оцените участника сделки")}</h3>
+                <label>{tr("Оценка")}
+                  <select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}>
+                    {[5,4,3,2,1].map((value) => <option key={value} value={value}>{value} ⭐</option>)}
+                  </select>
+                </label>
+                <textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={1500} placeholder={tr("Расскажите о сотрудничестве (необязательно)")} />
+                <button className="button primary" disabled={review.isPending}>{review.isPending ? tr("Публикуем…") : tr("Опубликовать отзыв")}</button>
+                <FormError message={review.error?.message} />
+              </form>
+            )}
+            {data.myReview && <p className="muted small">{tr("Вы уже оставили отзыв по этой сделке")}: ⭐ {data.myReview.rating}</p>}
+            {!!data.reviews?.length && <div className="order-reviews"><h3>{tr("Отзывы по сделке")}</h3>{data.reviews.map((item) => <article key={item.id}><strong>{item.reviewerName} {item.reviewerReviewCount ? `· ⭐ ${Number(item.reviewerRating ?? 0).toFixed(1)} (${item.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} → {item.revieweeName} · ⭐ {item.rating}</strong>{item.text && <p>{item.text}</p>}<small>{date(item.createdAt)}</small></article>)}</div>}
           </section>
           {incident && (
             <section className="content-card incident-card">
@@ -1348,7 +1371,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
-                <strong>{order.providerName}</strong>
+                <strong>{order.providerName} · {order.providerReviewCount ? `⭐ ${Number(order.providerRating ?? 0).toFixed(1)} (${order.providerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Исполнитель")}</span>
                 <p>{order.providerContact}</p>
               </div>
@@ -1356,7 +1379,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="contact-block">
               <span className="mini-avatar">{order.customerName[0]}</span>
               <div>
-                <strong>{order.customerName}</strong>
+                <strong>{order.customerName} · {order.customerReviewCount ? `⭐ ${Number(order.customerRating ?? 0).toFixed(1)} (${order.customerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Заказчик")}</span>
                 <p>{order.customerContact}</p>
               </div>

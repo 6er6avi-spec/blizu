@@ -65,10 +65,10 @@ import { registerMessengerInterestRoutes } from "./messenger-interest.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
 const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
-const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
-const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
+const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount FROM offers o JOIN users u ON u.id=o.providerId`;
+const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact,c.rating customerRating,p.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=c.id) customerReviewCount,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=p.id) providerReviewCount FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const category = z.enum(
   CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
@@ -296,7 +296,7 @@ export function createApp(options: AppOptions = {}) {
           .map((c) => `u.${c}`)
           .join(
             ",",
-          )},${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
+          )},(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) reviewCount,${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
         digest(token),
         now(),
       );
@@ -381,7 +381,7 @@ export function createApp(options: AppOptions = {}) {
       path: "/",
     });
     const user = store.get<User>(
-      `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
+      `SELECT ${userSelect},(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=users.id) reviewCount,${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
       userId,
     )!;
     store.log({ action: "auth.login", userId, details: { path: res.req.path } });
@@ -613,7 +613,7 @@ export function createApp(options: AppOptions = {}) {
     const password = await passwordHash(randomBytes(32).toString("hex"));
     store.transaction(() => {
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
         id,
         identity.name || "Пользователь Telegram",
         email,
@@ -785,7 +785,7 @@ export function createApp(options: AppOptions = {}) {
     const password = await passwordHash(randomBytes(32).toString("hex"));
     store.transaction(() => {
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
         id,
         identity.name,
         identity.email,
@@ -866,7 +866,12 @@ export function createApp(options: AppOptions = {}) {
       viber: details?.viber ?? "",
       showListingContacts: !!details?.showListingContacts,
     };
-    res.json({ profile });
+    res.json({
+      profile,
+      rating: req.user!.rating,
+      reviewCount: store.get<{ n: number }>("SELECT COUNT(*) n FROM order_reviews WHERE revieweeId=?", id)?.n ?? 0,
+      reviews: store.all("SELECT r.id,r.orderId,r.rating,r.text,r.createdAt,u.name reviewerName,u.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=u.id) reviewerReviewCount,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC", id),
+    });
   });
   app.patch("/api/profile", requireUser, (req: AuthRequest, res) => {
     const profile = accountProfile.parse(req.body);
@@ -920,7 +925,7 @@ export function createApp(options: AppOptions = {}) {
     const id = randomUUID();
     const password = await passwordHash(input.password);
     store.run(
-      "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
       id,
       input.name,
       input.email,
@@ -1008,7 +1013,7 @@ export function createApp(options: AppOptions = {}) {
       if (!user) {
         const id = randomUUID();
         store.run(
-          "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,0,?,?)",
           id,
           "Пользователь",
           input.email,
@@ -1380,8 +1385,10 @@ export function createApp(options: AppOptions = {}) {
       city: string;
       verified: number;
       bio: string;
+      rating: number;
+      reviewCount: number;
     }>(
-      `SELECT u.id,u.name,u.city,u.verified,COALESCE(p.bio,'') bio FROM users u
+      `SELECT u.id,u.name,u.city,u.verified,u.rating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) reviewCount,COALESCE(p.bio,'') bio FROM users u
        LEFT JOIN user_profiles p ON p.userId=u.id
        WHERE u.id=? AND u.id NOT LIKE 'source-%'
        AND EXISTS(SELECT 1 FROM listings l WHERE l.providerId=u.id AND ${publicListings})
@@ -1402,6 +1409,7 @@ export function createApp(options: AppOptions = {}) {
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
+      reviews: store.all("SELECT r.id,r.rating,r.text,r.createdAt,u.name reviewerName,u.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=u.id) reviewerReviewCount,o.title orderTitle FROM order_reviews r JOIN users u ON u.id=r.reviewerId JOIN orders o ON o.id=r.orderId WHERE r.revieweeId=? ORDER BY r.createdAt DESC LIMIT 50", id),
       items: attachListingSources(store, items),
     });
   });
@@ -1886,7 +1894,7 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
@@ -1909,6 +1917,8 @@ export function createApp(options: AppOptions = {}) {
     const order = accessibleOrder(String(req.params.id), req.user!);
     res.json({
       order,
+      reviews: store.all("SELECT r.id,r.orderId,r.reviewerId,r.revieweeId,r.rating,r.text,r.createdAt,reviewer.name reviewerName,reviewer.rating reviewerRating,(SELECT COUNT(*) FROM order_reviews rr WHERE rr.revieweeId=reviewer.id) reviewerReviewCount,reviewee.name revieweeName FROM order_reviews r JOIN users reviewer ON reviewer.id=r.reviewerId JOIN users reviewee ON reviewee.id=r.revieweeId WHERE r.orderId=? ORDER BY r.createdAt,r.id", order.id),
+      myReview: store.get("SELECT id,rating,text,createdAt FROM order_reviews WHERE orderId=? AND reviewerId=?", order.id, req.user!.id) ?? null,
       events: store.all(
         "SELECT * FROM events WHERE orderId=? ORDER BY createdAt,rowid",
         order.id,
@@ -1923,6 +1933,21 @@ export function createApp(options: AppOptions = {}) {
       incident:
         store.get(`${incidentsSelect} WHERE i.orderId=?`, order.id) ?? null,
     });
+  });
+  app.post("/api/orders/:id/review", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ rating: z.number().int().min(1).max(5), text: text(0, 1500).default("") }).strict().parse(req.body);
+    const order = accessibleOrder(String(req.params.id), req.user!);
+    if (order.status !== "completed") throw new HttpError(409, "Оставить отзыв можно только после завершения сделки.");
+    const revieweeId = order.customerId === req.user!.id ? order.providerId : order.providerId === req.user!.id ? order.customerId : "";
+    if (!revieweeId) throw new HttpError(403, "Отзыв могут оставить только участники сделки.");
+    if (store.get("SELECT id FROM order_reviews WHERE orderId=? AND reviewerId=?", order.id, req.user!.id)) throw new HttpError(409, "Вы уже оставили отзыв по этой сделке.");
+    const id = randomUUID();
+    store.transaction(() => {
+      store.run("INSERT INTO order_reviews (id,orderId,reviewerId,revieweeId,rating,text,createdAt) VALUES (?,?,?,?,?,?,?)", id, order.id, req.user!.id, revieweeId, input.rating, input.text, now());
+      store.run("UPDATE users SET rating=COALESCE((SELECT ROUND(AVG(r.rating),1) FROM order_reviews r WHERE r.revieweeId=?),0) WHERE id=?", revieweeId, revieweeId);
+      store.notify(revieweeId, "Получен новый отзыв: " + order.title, "/orders/" + order.id);
+    });
+    res.status(201).json({ id, rating: input.rating });
   });
   app.patch("/api/orders/:id/status", requireUser, (req: AuthRequest, res) => {
     const input = z
@@ -2142,11 +2167,6 @@ export function createApp(options: AppOptions = {}) {
           "resolved",
           `${input.resolution} Согласован возврат: ${input.refundAmount} €. Возврат выполняется сторонами вне платформы.`,
         );
-        if (input.guilty !== "none")
-          store.run(
-            "UPDATE users SET rating=MAX(1,ROUND(rating-0.2,1)) WHERE id=?",
-            input.guilty === "provider" ? order.providerId : order.customerId,
-          );
         for (const id of [order.customerId, order.providerId])
           store.notify(
             id,

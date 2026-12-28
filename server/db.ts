@@ -32,7 +32,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
         password TEXT NOT NULL, city TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','provider','arbiter')),
-        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 5, verified INTEGER NOT NULL DEFAULT 0,
+        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0,
         createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
@@ -93,6 +93,18 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), status TEXT NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS order_reviews (
+        id TEXT PRIMARY KEY,
+        orderId TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        reviewerId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        revieweeId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+        text TEXT NOT NULL DEFAULT '',
+        createdAt TEXT NOT NULL,
+        UNIQUE(orderId,reviewerId),
+        CHECK(reviewerId<>revieweeId)
+      );
+      CREATE INDEX IF NOT EXISTS order_reviews_reviewee ON order_reviews(revieweeId,createdAt);
       CREATE TABLE IF NOT EXISTS incidents (
         id TEXT PRIMARY KEY, orderId TEXT NOT NULL UNIQUE REFERENCES orders(id), description TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '',
         previousStatus TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolution TEXT NOT NULL DEFAULT '',
@@ -107,6 +119,14 @@ export class Store {
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
+    `);
+    this.db.exec(`
+      UPDATE users
+      SET rating = COALESCE((
+        SELECT ROUND(AVG(r.rating), 1)
+        FROM order_reviews r
+        WHERE r.revieweeId = users.id
+      ), 0)
     `);
     const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
     if (!listingColumns.some((column) => column.name === "negotiablePrice"))
@@ -253,7 +273,7 @@ export function seedDemoOperator(store: Store) {
   store.transaction(() => {
     if (!store.get("SELECT id FROM users WHERE id='demo-operator'"))
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
         "demo-operator",
         "Оператор blizu",
         "operator@demo.blizu.local",
@@ -281,7 +301,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "customer",
       "@anastasia_demo",
-      5,
+      0,
       0,
     ],
     [
@@ -291,7 +311,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@sergey_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -301,7 +321,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "arbiter",
       "@blizu_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -311,7 +331,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@elena_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -321,7 +341,7 @@ export function seedDemo(store: Store) {
       "Тиват",
       "provider",
       "@alex_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -331,7 +351,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@marina_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -341,7 +361,7 @@ export function seedDemo(store: Store) {
       "Подгорица",
       "provider",
       "@adriatic_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -351,7 +371,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@maxmarkt_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -361,7 +381,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@balkan_demo",
-      4.9,
+      0,
       1,
     ],
   ];
