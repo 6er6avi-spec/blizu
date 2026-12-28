@@ -440,3 +440,139 @@ test("pasted conversation images are stored privately and delivered to the recip
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("Telegram inbound photos with captions are saved as conversation attachments and forwarded", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-inbound-photo-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  const png = await sharp({
+    create: { width: 3, height: 3, channels: 3, background: "#ffffff" },
+  }).png().toBuffer();
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("/getFile?")) return new Response(JSON.stringify({
+      ok: true, result: { file_path: "photos/inbound.png", file_size: png.length },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    if (url.includes("/file/bot")) return new Response(png, { status: 200 });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 901 } }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const { app } = createApp({
+    store, demo: true, dataDir: dir, origin: "https://blizu.test",
+    telegramBotToken: "test-bot-token",
+    telegramBotUsername: "RyadomMonBot",
+    telegramWebhookSecret: "test-webhook-secret",
+  });
+  try {
+    const agent = request.agent(app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777901", "777901", "customer_member", at, at,
+    );
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-provider", "777902", "777902", "provider_member", at, at,
+    );
+    store.run(
+      "INSERT INTO conversations (id,kind,contextId,customerId,providerId,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)",
+      "telegram-photo-thread", "listing", "l-repair", "demo-customer", "demo-provider", at, at,
+    );
+    store.run("INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+      "telegram-photo-thread", "demo-customer", at, "telegram-photo-thread", "demo-provider", at);
+    store.run(
+      "INSERT INTO telegram_active_conversations (chatId,userId,conversationId,selectedAt) VALUES (?,?,?,?)",
+      "777901", "demo-customer", "telegram-photo-thread", at,
+    );
+
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 901, message: {
+        chat: { id: 777901, type: "private" },
+        from: { id: 777901, is_bot: false },
+        photo: [{ file_id: "inbound-photo", file_size: png.length }],
+        caption: "Подпись к фотографии",
+      } }).expect(200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const message = store.get<{ id: string; text: string }>(
+      "SELECT id,text FROM conversation_messages WHERE sourceId=?",
+      "telegram-update:901",
+    );
+    assert.equal(message?.text, "Подпись к фотографии");
+    const attachment = store.get<{ fileName: string; mimeType: string }>(
+      "SELECT fileName,mimeType FROM conversation_message_attachments WHERE messageId=?",
+      message!.id,
+    );
+    assert.ok(attachment?.fileName.endsWith(".jpg"));
+    assert.equal(attachment?.mimeType, "image/jpeg");
+    assert.ok(calls.some((url) => url.includes("/getFile?")));
+    assert.ok(calls.some((url) => url.includes("/file/bot")));
+    assert.ok(calls.some((url) => url.endsWith("/sendPhoto")));
+    const thread = await agent.get("/api/conversations/telegram-photo-thread").expect(200);
+    assert.equal(thread.body.messages[0].text, "Подпись к фотографии");
+    assert.ok(thread.body.messages[0].attachmentUrl.includes(attachment!.fileName));
+    await agent.get(thread.body.messages[0].attachmentUrl).expect(200);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Telegram bot explains unsupported media and oversized photos", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-telegram-media-reject-"));
+  const store = new Store(":memory:");
+  const originalFetch = globalThis.fetch;
+  const replies: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/sendMessage")) {
+      replies.push(String(JSON.parse(String(init?.body)).text));
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 902 } }), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const { app } = createApp({
+    store, demo: true, dataDir: dir, origin: "https://blizu.test",
+    telegramBotToken: "test-bot-token",
+    telegramBotUsername: "RyadomMonBot",
+    telegramWebhookSecret: "test-webhook-secret",
+  });
+  try {
+    const at = new Date().toISOString();
+    store.run(
+      "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,username,linkedAt,consentAt) VALUES (?,?,?,?,?,?)",
+      "demo-customer", "777903", "777903", "customer_member", at, at,
+    );
+    const agent = request.agent(app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 903, message: {
+        chat: { id: 777903, type: "private" }, from: { id: 777903 },
+        document: { file_id: "unsupported-document" },
+      } }).expect(200);
+    await agent.post("/api/webhooks/telegram")
+      .set("x-telegram-bot-api-secret-token", "test-webhook-secret")
+      .send({ update_id: 904, message: {
+        chat: { id: 777903, type: "private" }, from: { id: 777903 },
+        photo: [{ file_id: "too-large", file_size: 5 * 1024 * 1024 + 1 }],
+      } }).expect(200);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(replies.some((reply) => reply.includes("тип файла пока не поддерживается")));
+    assert.ok(replies.some((reply) => reply.includes("слишком большое")));
+    assert.equal(store.get<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM conversation_messages WHERE sourceId IN ('telegram-update:903','telegram-update:904')",
+    )?.count, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
