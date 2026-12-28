@@ -342,6 +342,14 @@ export function registerTelegramBridge(
           return;
         }
         linkedUserId = link.userId;
+        if (update.unsupportedMedia) {
+          botReply = "Этот тип файла пока не поддерживается. Отправьте фотографию как изображение JPG, PNG или WebP размером до 5 МБ.";
+          return;
+        }
+        if (update.photoFileId && (!photoPath || !photoFileName)) {
+          botReply = photoFailure ?? "Не удалось принять фото. Попробуйте отправить его ещё раз.";
+          return;
+        }
         const logCommand = (command: string, result: LogInput["result"] = "ok", reason = "", conversationId?: string) =>
           store.log({
             action: "bot.command", userId: link.userId, result, reason, conversationId,
@@ -456,17 +464,25 @@ export function registerTelegramBridge(
         const at = now();
         store.run("INSERT INTO conversation_messages (id,conversationId,authorId,text,createdAt,sourceType,sourceId) VALUES (?,?,?,?,?,'internal',?)",
           messageId, conversationId, link.userId, update.text, at, "telegram-update:" + update.updateId);
+        if (photoFileName) store.run(
+          "INSERT INTO conversation_message_attachments (messageId,fileName,mimeType,createdAt) VALUES (?,?,?,?)",
+          messageId, photoFileName, "image/jpeg", at,
+        );
         store.run("UPDATE conversations SET updatedAt=? WHERE id=?", at, conversationId);
         recordPm104ConversationMessage(store, conversationId, link.userId);
         store.log({ action: "message.saved", userId: link.userId, messageId, conversationId });
         logRecipient(store, recipient, conversationId, messageId);
         store.notify(recipient, "Новое сообщение в Blizu", "/dashboard/messages/" + conversationId);
         store.refresh(link.userId);
-        void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
+        if (photoPath)
+          void sendTelegramConversationPhoto(store, options.botToken, recipient, messageId, conversationId, photoPath, update.text);
+        else
+          void sendTelegramConversationMessage(store, options.botToken, recipient, messageId, conversationId, update.text);
         replyMessageId = messageId;
         replyConversationId = conversationId;
       });
     } catch (error) {
+      if (photoPath) { try { unlinkSync(photoPath); } catch {} }
       store.logError(error, { userId: linkedUserId, details: { source: "bot" } });
       res.sendStatus(200);
       return;
