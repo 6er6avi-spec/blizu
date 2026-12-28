@@ -31,6 +31,19 @@ export function ProfileEditor({ user }: { user: User }) {
       ) : (
         <ProfileForm user={user} profile={query.data.profile} />
       )}
+      {!query.isPending && !query.error && (
+        <section className="profile-panel glass-panel" aria-labelledby="profile-reviews">
+          <h2 id="profile-reviews">{tr("Репутация")}</h2>
+          <p className="profile-rating">{query.data.profile.reviewCount ? `⭐ ${Number(query.data.profile.rating ?? 0).toFixed(1)} · ${query.data.profile.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
+          {query.data.profile.reviews?.map((review) => (
+            <article className="profile-review" key={review.id}>
+              <strong>{review.reviewerName} · ⭐ {review.rating}</strong>
+              <p>{review.orderTitle}</p>
+              {review.text && <p className="preserve-lines">{review.text}</p>}
+            </article>
+          ))}
+        </section>
+      )}
       <section
         className="profile-panel glass-panel"
         aria-labelledby="profile-account"
