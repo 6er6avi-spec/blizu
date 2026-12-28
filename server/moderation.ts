@@ -3,7 +3,7 @@ import { Store, now } from "./db.js";
 import { HttpError } from "./errors.js";
 
 export const VISIBLE_LISTING_SQL =
-  "NOT EXISTS (SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) AND NOT EXISTS (SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)";
+  "NOT EXISTS (SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) AND NOT EXISTS (SELECT 1 FROM listing_response_suspensions rs WHERE rs.listingId=l.id) AND NOT EXISTS (SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)";
 export const operatorAccessSql = (alias: string) =>
   `EXISTS (SELECT 1 FROM operator_access oa WHERE oa.userId=${alias}.id)`;
 export function isBlocked(store: Store, userId: string) {
