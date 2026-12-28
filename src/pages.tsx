@@ -1122,7 +1122,13 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
   });
   const review = useMutation({
     mutationFn: () => api(`/orders/${id}/review`, { method: "POST", body: json({ rating: reviewRating, text: reviewText }) }),
-    onSuccess: () => { refresh(); toast(tr("Отзыв опубликован")); },
+    onSuccess: () => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["account-profile"] });
+      qc.invalidateQueries({ queryKey: ["provider"] });
+      qc.invalidateQueries({ queryKey: ["listings"] });
+      toast(tr("Отзыв опубликован"));
+    },
   });
   const send = useMutation({
     mutationFn: () =>
@@ -1229,7 +1235,6 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               </button>
             )}
             <FormError message={status.error?.message} />
-            {order.status === "completed" && !data.myReview && user.id !== order.customerId && user.id !== order.providerId ? null : null}
             {order.status === "completed" && !data.myReview && (owner || order.providerId === user.id) && (
               <form className="review-form" onSubmit={(event) => { event.preventDefault(); review.mutate(); }}>
                 <h3>{tr("Оцените участника сделки")}</h3>
