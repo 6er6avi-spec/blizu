@@ -932,6 +932,11 @@ export function CreateModal({
         )}
         {(kind !== "listing" || listingStep === 2) && (
           <>
+        {kind === "request" && (
+          <Field label={tr("Сколько исполнителей нужно")} hint={tr("Заявка останется открытой, пока не будут выбраны все исполнители.")}>
+            <input name="requestedPerformers" type="number" min={1} max={100} step={1} defaultValue={draft.requestedPerformers ?? "1"} required />
+          </Field>
+        )}
         <div className="form-row">
           <div className="price-field-with-toggle">
             <Field
