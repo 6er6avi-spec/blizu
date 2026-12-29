@@ -125,7 +125,7 @@ export class Store {
     const requestColumns = this.db.prepare("PRAGMA table_info(requests)").all() as { name: string }[];
     if (!requestColumns.some((column) => column.name === "requestedPerformers"))
       this.db.exec("ALTER TABLE requests ADD COLUMN requestedPerformers INTEGER NOT NULL DEFAULT 1 CHECK(requestedPerformers BETWEEN 1 AND 100)");
-    const ordersSql = this.db.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'")?.sql ?? "";
+    const ordersSql = (this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").get() as { sql: string } | undefined)?.sql ?? "";
     if (/requestId TEXT UNIQUE/i.test(ordersSql)) {
       this.db.exec("PRAGMA foreign_keys=OFF");
       try {
