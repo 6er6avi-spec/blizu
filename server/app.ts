@@ -66,7 +66,7 @@ import { registerListingDescriptionRoute } from "./perplexity-listing.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_response_suspensions rs WHERE rs.listingId=l.id AND rs.providerId=l.providerId) responseSuspended,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
 const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,(SELECT COUNT(*) FROM orders d WHERE d.requestId=r.id) selectedPerformers,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact,c.rating customerRating,p.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=c.id) customerReviewCount,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=p.id) providerReviewCount FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -1363,6 +1363,33 @@ export function createApp(options: AppOptions = {}) {
     storage: multer.memoryStorage(),
     limits: { fileSize: maxListingPhotoBytes, files: maxListingPhotos, fields: 1, fieldSize: 64 * 1024 },
   }).array("photos", maxListingPhotos);
+  app.post("/api/listings/:id/resume", requireUser, (req: AuthRequest, res) => {
+    const id = String(req.params.id);
+    const listing = store.get<{ id: string; providerId: string; title: string }>(
+      "SELECT id,providerId,title FROM listings WHERE id=?",
+      id,
+    );
+    if (!listing) throw new HttpError(404, "Объявление не найдено.");
+    if (listing.providerId !== req.user!.id)
+      throw new HttpError(403, "Возобновить объявление может только его автор.");
+    if (store.get("SELECT listingId FROM listing_moderation WHERE listingId=?", id))
+      throw new HttpError(403, "Объявление скрыто модератором. Обратитесь в поддержку.");
+    if (store.get("SELECT userId FROM account_restrictions WHERE userId=?", req.user!.id))
+      throw new HttpError(403, "Для аккаунта действуют ограничения.");
+    const resumed = store.run(
+      "DELETE FROM listing_response_suspensions WHERE listingId=? AND providerId=?",
+      id,
+      req.user!.id,
+    );
+    if (!resumed.changes)
+      throw new HttpError(409, "Объявление уже активно или не находится на паузе.");
+    store.notify(
+      req.user!.id,
+      `Объявление «${listing.title}» снова доступно на витрине. Вы возобновили приём заказов.`,
+      "/dashboard?tab=listings",
+    );
+    res.json({ id, resumed: true });
+  });
   app.patch(
     "/api/listings/:id",
     requireUser,
@@ -1927,6 +1954,7 @@ export function createApp(options: AppOptions = {}) {
           tags: JSON.parse(l.tags),
           serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
+          responseSuspended: !!l.responseSuspended,
           providerVerified: !!l.providerVerified,
           negotiablePrice: !!l.negotiablePrice,
         }))),
