@@ -8,6 +8,7 @@ type Options = { botToken: string; sendEmail?: EmailSender; origin: string; fetc
 const eventTitles: Record<NotificationEventType, string> = {
   request_match: "Новая подходящая заявка в Blizu",
   executor_selected: "Вас выбрали исполнителем в Blizu",
+  executor_not_selected: "По заявке в Blizu выбрали другого исполнителя",
   deal_status: "Изменился статус сделки в Blizu",
 };
 

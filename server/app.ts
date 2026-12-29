@@ -1990,6 +1990,22 @@ export function createApp(options: AppOptions = {}) {
         `/orders/${id}`,
         "executor_selected",
       );
+      // Пока есть свободные места, остальных ещё могут выбрать.
+      if (filled) {
+        const notSelected = store.all<{ providerId: string }>(
+          `SELECT providerId FROM offers WHERE requestId=?
+           AND providerId NOT IN (SELECT providerId FROM orders WHERE requestId=?)`,
+          item.id,
+          item.id,
+        );
+        for (const { providerId } of notSelected)
+          store.notify(
+            providerId,
+            `По заявке «${item.title}» выбрали другого исполнителя.`,
+            `/requests/${item.id}`,
+            "executor_not_selected",
+          );
+      }
     });
     res.status(201).json({ id });
   });

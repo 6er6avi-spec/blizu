@@ -7,7 +7,7 @@ import { migrateUnifiedConversations } from "./conversation-migration.js";
 import { initializePm104 } from "./pm104-response-timeout.js";
 import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
 
-export type NotificationEventType = "request_match" | "executor_selected" | "deal_status";
+export type NotificationEventType = "request_match" | "executor_selected" | "executor_not_selected" | "deal_status";
 
 export class Store {
   db: DatabaseSync;
