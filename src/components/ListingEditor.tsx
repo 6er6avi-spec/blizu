@@ -8,10 +8,12 @@ import {
   type ListingUpdate,
 } from "../../shared/listing-edit";
 import { listingPriceUnits } from "../../shared/assistant-stream";
+import { listingPriceType, priceFields } from "../../shared/listing-price";
 import { CATEGORIES } from "../../shared/types";
 import { api, json, useI18n, useToast, useUiText } from "../lib";
 import { categoryName } from "../market-copy";
 import { ListingPhoto } from "./ListingPhoto";
+import { PriceTypePicker } from "./PriceTypePicker";
 import { prepareListingPhotos, validateListingPhotos } from "../listing-photos";
 import { ServiceAreaPicker } from "./ServiceAreaPicker";
 import { ErrorState, Field, FormError, Loading, Modal } from "./ui";
@@ -67,8 +69,7 @@ function ListingEditorForm({
     data.photos.map((url) => ({ key: url, url })),
   );
   const [photoError, setPhotoError] = useState("");
-  const [negotiablePrice, setNegotiablePrice] = useState(data.negotiablePrice);
-  const priceInput = useRef<HTMLInputElement>(null);
+  const [priceType, setPriceType] = useState(() => listingPriceType(data));
   const input = useRef<HTMLInputElement>(null);
   const replaceKey = useRef<string | null>(null);
   const nextKey = useRef(0);
@@ -89,9 +90,8 @@ function ListingEditorForm({
         city: value("city"),
         serviceAreaType: value("serviceAreaType") as ListingUpdate["serviceAreaType"],
         serviceCities: JSON.parse(value("serviceCities") || "[]") as string[],
-        price: negotiablePrice || value("price") === "" ? null : Number(value("price")),
-        negotiablePrice,
-        unit: value("unit"),
+        ...priceFields(priceType, value("price")),
+        unit: value("unit") || data.unit,
         telegram: value("telegram"),
         viber: value("viber"),
         photos: selection,
@@ -165,26 +165,20 @@ function ListingEditorForm({
               </select>
             </Field>
             <ServiceAreaPicker defaultCities={data.serviceCities} defaultType={data.serviceAreaType} />
-            <div className="price-field-with-toggle">
-              <Field label={tr("Цена в евро")}>
-                <input ref={priceInput} name="price" type="number" inputMode="decimal" min={0} max={1000000}
-                  step="0.01" defaultValue={data.price ?? ""} required={!data.imported && !negotiablePrice} />
-              </Field>
-              <label className="negotiable-price-toggle">
-                <input type="checkbox" name="negotiablePrice" checked={negotiablePrice}
-                  aria-label={tr("Договорная цена")}
-                  onChange={(event) => {
-                    setNegotiablePrice(event.currentTarget.checked);
-                    if (event.currentTarget.checked && priceInput.current) priceInput.current.value = "";
-                  }} />
-                <span>{tr("Договорная цена")}</span>
-              </label>
-            </div>
-            <Field label={tr("Единица цены")}>
-              <select name="unit" defaultValue={data.unit}>
-                {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
-              </select>
-            </Field>
+            <PriceTypePicker value={priceType} onChange={setPriceType} />
+            {priceType === "price" && (
+              <>
+                <Field label={tr("Цена в евро")}>
+                  <input name="price" type="number" inputMode="decimal" min={0} max={1000000}
+                    step="0.01" defaultValue={data.price || ""} required={!data.imported} />
+                </Field>
+                <Field label={tr("Единица цены")}>
+                  <select name="unit" defaultValue={data.unit}>
+                    {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
           </div>
           <section className="listing-editor-media" aria-label={tr("Фотографии")}>
             <div className="listing-editor-media-head">

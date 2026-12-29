@@ -73,7 +73,7 @@ import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
 import { useListingConversation } from "./listing-conversation";
-import { listingAuthor, listingCity } from "./listing-format";
+import { listingAuthor, listingCity, listingPriceLabel } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
 import { categoryName, cityName, serviceAreaName } from "./market-copy";
 
@@ -673,7 +673,8 @@ function ListingDetail({
   const author = listingAuthor(listing);
   const category = categoryName(listing.category, language);
   const contact = listing.publicContact;
-  const price = listing.negotiablePrice ? tr("По договорённости") : source ? tr(source.priceLabel) : euro(listing.price);
+  const priceLabel = listingPriceLabel(listing);
+  const price = priceLabel ? tr(priceLabel) : source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
   const owner = user?.id === listing.providerId;
@@ -693,11 +694,11 @@ function ListingDetail({
     disabled: favorite.busy,
     onClick: favorite.toggle,
   };
-  const priceClass = `listing-detail-price${(listing.negotiablePrice || source && !source.priceKnown) ? " is-text" : ""}`;
+  const priceClass = `listing-detail-price${(priceLabel || source && !source.priceKnown) ? " is-text" : ""}`;
   const priceContent = (
     <>
       {price}
-      {!source && !listing.negotiablePrice && <small> / {tr(listing.unit)}</small>}
+      {!source && !priceLabel && <small> / {tr(listing.unit)}</small>}
     </>
   );
   async function shareListing() {
@@ -837,7 +838,7 @@ function ListingDetail({
           aria-label={tr("Цена и связь с автором")}
         >
           <p className="listing-detail-price-label">
-            {source ? tr("Условия автора") : tr("Стоимость от")}
+            {source || priceLabel ? tr("Условия автора") : tr("Стоимость от")}
           </p>
           <p className={priceClass}>{priceContent}</p>
           <div className="listing-detail-actions">

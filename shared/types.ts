@@ -104,6 +104,7 @@ export type Listing = {
   serviceAreaType?: "selected" | "coast" | "country";
   price: number;
   negotiablePrice: boolean;
+  exchange: boolean;
   unit: string;
   image: string;
   tags: string[];

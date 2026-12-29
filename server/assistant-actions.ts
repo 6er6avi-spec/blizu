@@ -6,6 +6,7 @@ import {
   type CatalogFilters,
   type ChatResult,
 } from "../shared/assistant-stream.js";
+import { listingPriceType, priceTypeLabel } from "../shared/listing-price.js";
 
 const categories = CATEGORIES.filter((category) => category.id !== "all");
 const category = z.enum(categories.map(({ id }) => id));
@@ -65,7 +66,7 @@ export function draftKindIn(text: string): DraftKind | undefined {
 export type FindCatalogListings = (
   filters: CatalogFilters & { limit: number },
 ) => {
-  items: Pick<Listing, "id" | "title" | "city" | "price" | "source">[];
+  items: Pick<Listing, "id" | "title" | "city" | "price" | "negotiablePrice" | "exchange" | "source">[];
   total: number;
 };
 
@@ -156,12 +157,16 @@ export function catalogResult(
       kind: "catalog",
       total,
       filters,
-      listings: items.map(({ id, title, city, price, source }) => ({
-        id,
-        title,
-        city,
-        price: source?.priceKnown === false ? null : price,
-      })),
+      listings: items.map((item) => {
+        const priceLabel = priceTypeLabel[listingPriceType(item)];
+        return {
+          id: item.id,
+          title: item.title,
+          city: item.city,
+          price: item.source?.priceKnown === false ? null : item.price,
+          ...(priceLabel && { priceLabel }),
+        };
+      }),
     },
   };
 }

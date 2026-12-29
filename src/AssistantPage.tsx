@@ -16,6 +16,7 @@ import {
   type ChatResult,
   type DraftAction,
 } from "../shared/assistant-stream";
+import { translateUi } from "./ui-translations";
 import { euro, json, useI18n } from "./lib";
 import { cityName } from "./market-copy";
 import { createReplyReveal, type ReplyFrame } from "./assistant-reply";
@@ -465,9 +466,11 @@ function AssistantChat({
                         <strong>{listing.title}</strong>
                         <span>
                           {cityName(listing.city, language)} ·{" "}
-                          {listing.price === null
-                            ? text.priceUnknown
-                            : euro(listing.price)}
+                          {listing.priceLabel
+                            ? translateUi(language, listing.priceLabel)
+                            : listing.price === null
+                              ? text.priceUnknown
+                              : euro(listing.price)}
                         </span>
                       </Link>
                     ))}

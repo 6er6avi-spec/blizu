@@ -18,8 +18,10 @@ import { CATEGORIES, CITIES, type Listing } from "../shared/types";
 import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { AuthProviders } from "./components/AuthProviders";
+import { PriceTypePicker } from "./components/PriceTypePicker";
 import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
 import { categoryName, cityName } from "./market-copy";
+import { priceFields, priceTypeLabel, type PriceType } from "../shared/listing-price";
 import type { RequestDraft } from "../shared/assistant-stream";
 import { maxListingPhotos } from "../shared/listing-edit";
 import { prepareListingPhotos, validateListingPhotos } from "./listing-photos";
@@ -605,6 +607,9 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
+  const [priceType, setPriceType] = useState<PriceType>(
+    (drafts.listing?.priceType as PriceType | undefined) ?? "price",
+  );
   const [listingPhotos, setListingPhotos] = useState<File[]>([]);
   const [listingPhotoError, setListingPhotoError] = useState("");
   const [listingStep, setListingStep] = useState(0);
@@ -645,8 +650,7 @@ export function CreateModal({
       if (kind === "listing") {
         const listing = {
           ...body,
-          price: values.negotiablePrice === "on" || values.price === "" ? null : Number(values.price),
-          negotiablePrice: values.negotiablePrice === "on",
+          ...priceFields(priceType, values.price),
           image: categoryImage[selectedCategory] ?? "home",
         };
         if (!listingPhotos.length) {
@@ -768,8 +772,6 @@ export function CreateModal({
             new FormData(event.currentTarget),
           ) as Record<string, string>;
           const currentDraft = { ...drafts[kind], ...values };
-          if (kind === "listing" && !("negotiablePrice" in values))
-            delete currentDraft.negotiablePrice;
           const next = { ...drafts, [kind]: currentDraft };
           setDrafts(next);
           try {
@@ -896,9 +898,7 @@ export function CreateModal({
                         description: String(values.description ?? ""),
                         category: String(values.category ?? selectedCategory),
                         city: serviceArea,
-                        price: values.negotiablePrice === "on"
-                          ? "По договорённости"
-                          : String(values.price ?? ""),
+                        price: priceTypeLabel[priceType] ?? String(values.price ?? ""),
                         unit: String(values.unit ?? "услуга"),
                       }),
                     });
@@ -963,51 +963,35 @@ export function CreateModal({
             <input name="requestedPerformers" type="number" min={1} max={100} step={1} defaultValue={draft.requestedPerformers ?? "1"} required />
           </Field>
         )}
+        {kind === "listing" && (
+          <PriceTypePicker value={priceType} onChange={setPriceType} />
+        )}
+        {(kind !== "listing" || priceType === "price") && (
         <div className="form-row">
-          <div className="price-field-with-toggle">
-            <Field
-              label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
-              hint={
-                kind === "listing"
-                  ? undefined
-                  : tr("Можно оставить 0 — обсудите в откликах.")
+          <Field
+            label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
+            hint={
+              kind === "listing"
+                ? undefined
+                : tr("Можно оставить 0 — обсудите в откликах.")
+            }
+          >
+            <input
+              name={kind === "listing" ? "price" : "budget"}
+              type="number"
+              min={kind === "listing" ? 1 : 0}
+              max={1000000}
+              step="0.01"
+              defaultValue={
+                draft[kind === "listing" ? "price" : "budget"] ??
+                requestPreset?.budget ??
+                preset?.price ??
+                ""
               }
-            >
-              <input
-                name={kind === "listing" ? "price" : "budget"}
-                type="number"
-                min={kind === "listing" ? 1 : 0}
-                max={1000000}
-                step="0.01"
-                defaultValue={
-                  draft[kind === "listing" ? "price" : "budget"] ??
-                  requestPreset?.budget ??
-                  preset?.price ??
-                  ""
-                }
-                required={kind === "listing" && draft.negotiablePrice !== "on"}
-                placeholder={tr("По договорённости")}
-              />
-            </Field>
-            {kind === "listing" && (
-              <label className="negotiable-price-toggle">
-                <input
-                  type="checkbox"
-                  name="negotiablePrice"
-                  defaultChecked={draft.negotiablePrice === "on"}
-                  aria-label={tr("Договорная цена")}
-                  onChange={(event) => {
-                    const priceInput = listingForm.current?.elements.namedItem("price") as HTMLInputElement | null;
-                    if (priceInput) {
-                      priceInput.required = !event.currentTarget.checked;
-                      if (event.currentTarget.checked) priceInput.value = "";
-                    }
-                  }}
-                />
-                <span>{tr("Договорная цена")}</span>
-              </label>
-            )}
-          </div>
+              required={kind === "listing"}
+              placeholder={kind === "listing" ? undefined : tr("По договорённости")}
+            />
+          </Field>
           {kind === "listing" && (
             <Field label={tr("За что")}>
               <select
@@ -1024,6 +1008,7 @@ export function CreateModal({
             </Field>
           )}
         </div>
+        )}
         {kind === "listing" && (
           <Field
             label={tr("Фотографии объявления")}

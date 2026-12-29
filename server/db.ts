@@ -63,7 +63,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
-        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1)), unit TEXT NOT NULL,
+        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1)), exchange INTEGER NOT NULL DEFAULT 0 CHECK(exchange IN (0,1)), unit TEXT NOT NULL,
         image TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', reviewCount INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS requests (
@@ -155,6 +155,8 @@ export class Store {
     const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
     if (!listingColumns.some((column) => column.name === "negotiablePrice"))
       this.db.exec("ALTER TABLE listings ADD COLUMN negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1))");
+    if (!listingColumns.some((column) => column.name === "exchange"))
+      this.db.exec("ALTER TABLE listings ADD COLUMN exchange INTEGER NOT NULL DEFAULT 0 CHECK(exchange IN (0,1))");
     this.transaction(() =>
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
