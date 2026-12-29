@@ -640,7 +640,7 @@ export function CreateModal({
       }
       return api<{ id: string }>("/requests", {
         method: "POST",
-        body: json({ ...body, budget: Number(values.budget || 0) }),
+        body: json({ ...body, budget: Number(values.budget || 0), requestedPerformers: Number(values.requestedPerformers || 1) }),
       });
     },
     onSuccess: (result) => {
@@ -932,6 +932,11 @@ export function CreateModal({
         )}
         {(kind !== "listing" || listingStep === 2) && (
           <>
+        {kind === "request" && (
+          <Field label={tr("Сколько исполнителей нужно")} hint={tr("Заявка останется открытой, пока не будут выбраны все исполнители.")}>
+            <input name="requestedPerformers" type="number" min={1} max={100} step={1} defaultValue={draft.requestedPerformers ?? "1"} required />
+          </Field>
+        )}
         <div className="form-row">
           <div className="price-field-with-toggle">
             <Field

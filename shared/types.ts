@@ -150,6 +150,8 @@ export type ServiceRequest = {
   status: "open" | "assigned" | "closed";
   createdAt: string;
   offerCount: number;
+  requestedPerformers: number;
+  selectedPerformers: number;
 };
 export type Offer = {
   id: string;

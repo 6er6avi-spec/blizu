@@ -145,7 +145,7 @@ test("providers can upload multiple photos when creating a listing", async () =>
 test("charter acceptance is required before member API access and is versioned", async () => {
   const f = fixture(true, true, undefined, true);
   f.store.run(
-    "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
     "charter-private-request",
     "demo-customer",
     "Private request",
@@ -1574,6 +1574,47 @@ test("a delivery follows the whole route and only its customer confirms receipt"
     assert.equal(detail.order.status, "completed");
     assert.equal(detail.events.length, 5);
     assert.equal(f.checkStaleOrders(), 0);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("PM-96 keeps recruitment open until all requested performers are selected and supports early close", async () => {
+  const f = fixture();
+  try {
+    const customer = await login(f.app, "customer");
+    const provider = await login(f.app, "provider");
+    const created = await customer.post("/api/requests").send({
+      title: "Нужны два мастера",
+      description: "Нужно одновременно выполнить две независимые части большой работы.",
+      category: "repair", city: "Бар", budget: 200, kind: "service", requestedPerformers: 2,
+    }).expect(201);
+    const requestId = created.body.id;
+    const first = await provider.post(`/api/requests/${requestId}/offers`).send({
+      price: 80, message: "Готов выполнить первую часть работы.", eta: "Завтра",
+    }).expect(201);
+    f.store.run("INSERT INTO offers VALUES (?,?,?,?,?,?,?)", "pm96-second-offer", requestId, "demo-elena", 90, "Готова выполнить вторую часть работы.", "Послезавтра", new Date().toISOString());
+    const firstOrder = await customer.post(`/api/offers/${first.body.id}/accept`).send({}).expect(201);
+    let detail = (await customer.get(`/api/requests/${requestId}`).expect(200)).body.item;
+    assert.equal(detail.status, "open");
+    assert.equal(detail.selectedPerformers, 1);
+    assert.equal(detail.requestedPerformers, 2);
+    const secondOrder = await customer.post("/api/offers/pm96-second-offer/accept").send({}).expect(201);
+    assert.notEqual(firstOrder.body.id, secondOrder.body.id);
+    detail = (await customer.get(`/api/requests/${requestId}`).expect(200)).body.item;
+    assert.equal(detail.status, "closed");
+    assert.equal(detail.selectedPerformers, 2);
+    assert.equal(f.store.get<{ count: number }>("SELECT COUNT(*) count FROM orders WHERE requestId=?", requestId)?.count, 2);
+    await customer.post("/api/requests/" + requestId + "/close").send({}).expect(409);
+
+    const early = await customer.post("/api/requests").send({
+      title: "Нужен ещё один мастер", description: "Нужно выполнить небольшую дополнительную работу в доме.",
+      category: "repair", city: "Бар", budget: 50, kind: "service", requestedPerformers: 3,
+    }).expect(201);
+    await customer.post(`/api/requests/${early.body.id}/close`).send({}).expect(200);
+    await provider.post(`/api/requests/${early.body.id}/offers`).send({
+      price: 40, message: "Могу выполнить эту работу в ближайшее время.", eta: "Завтра",
+    }).expect(409);
   } finally {
     f.cleanup();
   }
