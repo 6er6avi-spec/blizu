@@ -67,7 +67,7 @@ import { registerListingDescriptionRoute } from "./perplexity-listing.js";
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
 const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,(SELECT COUNT(*) FROM orders d WHERE d.requestId=r.id) selectedPerformers,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact,c.rating customerRating,p.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=c.id) customerReviewCount,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=p.id) providerReviewCount FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -1654,6 +1654,7 @@ export function createApp(options: AppOptions = {}) {
         kind: z.enum(["service", "delivery"]),
         productUrl: z.union([link, z.literal("")]).default(""),
         origin: text(0, 80).default(""),
+        requestedPerformers: z.number().int().min(1).max(100).default(1),
       })
       .refine(
         (v) =>
@@ -1672,7 +1673,7 @@ export function createApp(options: AppOptions = {}) {
     const id = randomUUID();
     store.transaction(() => {
       store.run(
-        "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt,requestedPerformers) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         req.user!.id,
         input.title,
@@ -1685,6 +1686,7 @@ export function createApp(options: AppOptions = {}) {
         input.origin,
         "open",
         now(),
+        input.requestedPerformers,
       );
       for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
         store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
@@ -1750,8 +1752,8 @@ export function createApp(options: AppOptions = {}) {
           409,
           "Автор заявки недоступен. Отклик отправить нельзя.",
         );
-      if (item.status !== "open")
-        throw new HttpError(409, "По этой заявке уже выбрали исполнителя.");
+      if (item.status !== "open" || Number((store.get<{ selected: number }>("SELECT COUNT(*) selected FROM orders WHERE requestId=?", item.id)?.selected ?? 0)) >= Number((item as any).requestedPerformers ?? 1))
+        throw new HttpError(409, "Набор исполнителей по этой заявке уже закрыт.");
       if (item.customerId === req.user!.id)
         throw new HttpError(400, "Нельзя откликнуться на собственную заявку.");
       if (
@@ -1810,6 +1812,14 @@ export function createApp(options: AppOptions = {}) {
       res.status(201).json({ id });
     },
   );
+  app.post("/api/requests/:id/close", requireUser, (req: AuthRequest, res) => {
+    const item = store.get<{ id: string; customerId: string; status: string }>("SELECT id,customerId,status FROM requests WHERE id=?", String(req.params.id));
+    if (!item) throw new HttpError(404, "Заявка не найдена.");
+    if (item.customerId !== req.user!.id) throw new HttpError(403, "Закрыть набор может только автор заявки.");
+    if (item.status !== "open") throw new HttpError(409, "Набор уже закрыт.");
+    store.run("UPDATE requests SET status='closed' WHERE id=? AND status='open'", item.id);
+    res.json({ ok: true });
+  });
   app.post("/api/offers/:id/accept", requireUser, (req: AuthRequest, res) => {
     const offer = store.get<Offer>(
       "SELECT * FROM offers WHERE id=?",
@@ -1827,16 +1837,17 @@ export function createApp(options: AppOptions = {}) {
       );
     const id = randomUUID();
     store.transaction(() => {
+      const current = store.get<{ status: string; requestedPerformers: number }>("SELECT status,requestedPerformers FROM requests WHERE id=?", item.id);
+      const selected = store.get<{ count: number }>("SELECT COUNT(*) count FROM orders WHERE requestId=?", item.id)?.count ?? 0;
+      if (!current || current.status !== "open" || selected >= current.requestedPerformers)
+        throw new HttpError(409, "Все места уже заняты или набор закрыт.");
+      if (store.get("SELECT id FROM orders WHERE requestId=? AND providerId=?", item.id, offer.providerId))
+        throw new HttpError(409, "Этот исполнитель уже выбран.");
       if (isBlocked(store, offer.providerId))
         throw new HttpError(
           409,
           "Исполнитель недоступен. Выберите другой отклик.",
         );
-      const changed = store.run(
-        "UPDATE requests SET status='assigned' WHERE id=? AND status='open'",
-        item.id,
-      );
-      if (!changed.changes) throw new HttpError(409, "Исполнитель уже выбран.");
       const at = now();
       store.run(
         "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -1882,6 +1893,8 @@ export function createApp(options: AppOptions = {}) {
         "confirmed",
         `Условия согласованы. ${offer.eta}. ${offer.message} Оплата между сторонами, наличными при встрече.`,
       );
+      const filled = selected + 1 >= current.requestedPerformers;
+      if (filled) store.run("UPDATE requests SET status='closed' WHERE id=? AND status='open'", item.id);
       store.notify(
         offer.providerId,
         `Вас выбрали исполнителем: ${item.title}`,
@@ -2004,11 +2017,7 @@ export function createApp(options: AppOptions = {}) {
         input.status,
         input.note || STATUS_LABELS[input.status],
       );
-      if (input.status === "completed" && order.requestId)
-        store.run(
-          "UPDATE requests SET status='closed' WHERE id=?",
-          order.requestId,
-        );
+      // Recruitment closes when all requested places are filled, not when an individual deal completes.
       store.notify(
         provider ? order.customerId : order.providerId,
         `${order.title}: ${STATUS_LABELS[input.status]}`,
