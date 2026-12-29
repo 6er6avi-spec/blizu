@@ -242,7 +242,6 @@ function ThreadView({ id, user }: { id: string; user: User }) {
               <Send size={16} /> {tr("Отправить")}
             </button>
           </form>
-          <TelegramBotLink />
           {dealOpen && (
             <ListingDealForm
               listing={{ id: query.data.thread.contextId, title: query.data.thread.listingTitle }}
