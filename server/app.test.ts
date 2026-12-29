@@ -1285,6 +1285,55 @@ test("listing details publish only contacts explicitly shared by the author", as
   }
 });
 
+test("courses are published in the education category and found by it and by word", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const course = {
+      title: "Курсы английского для взрослых",
+      description: "Занятия в небольшой группе два раза в неделю, вечером.",
+      category: "education",
+      city: "Бар",
+    };
+    const { id } = (
+      await provider
+        .post("/api/listings")
+        .send({ ...course, price: 15, unit: "занятие", image: "education" })
+        .expect(201)
+    ).body;
+    const search = async (query: Record<string, string>) =>
+      (
+        await request(f.app).get("/api/listings").query(query).expect(200)
+      ).body.items.map((item: { id: string }) => item.id);
+    assert.deepEqual(await search({ category: "education" }), [id]);
+    assert.deepEqual(await search({ q: "английский" }), [id]);
+    assert.ok(!(await search({ category: "business" })).includes(id));
+
+    const customer = await login(f.app, "customer");
+    const wanted = (
+      await customer
+        .post("/api/requests")
+        .send({
+          ...course,
+          title: "Ищу репетитора английского",
+          budget: 100,
+          kind: "service",
+        })
+        .expect(201)
+    ).body.id;
+    const requests = await request(f.app)
+      .get("/api/requests")
+      .query({ category: "education" })
+      .expect(200);
+    assert.deepEqual(
+      requests.body.items.map((item: { id: string }) => item.id),
+      [wanted],
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("catalog search uses Russian case folding, combined filters and safe parameterized queries", async () => {
   const f = fixture();
   try {

@@ -57,6 +57,13 @@ export const CATEGORIES = [
     icon: "briefcase",
   },
   {
+    id: "education",
+    name: "Обучение и курсы",
+    en: "Learning & courses",
+    sr: "Obrazovanje i kursevi",
+    icon: "graduation",
+  },
+  {
     id: "goods",
     name: "Товары и магазины",
     en: "Goods & shops",

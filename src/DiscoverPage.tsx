@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  GraduationCap,
   Grid2X2,
   LayoutGrid,
   List,
@@ -61,6 +62,7 @@ const icons = {
   auto: CarFront,
   beauty: Sparkles,
   business: BriefcaseBusiness,
+  education: GraduationCap,
   goods: ShoppingBag,
   delivery: Package,
 };
@@ -71,6 +73,7 @@ const shortNames: Record<string, string> = {
   auto: "Авто",
   beauty: "Красота",
   business: "Документы",
+  education: "Обучение",
   goods: "Магазины",
   delivery: "Помощь с заказами",
 };
@@ -81,6 +84,7 @@ const mobileCategoryNames = {
   auto: { ru: "Авто", en: "Cars", me: "Auto" },
   beauty: { ru: "Красота", en: "Beauty", me: "Ljepota" },
   business: { ru: "Документы", en: "Business", me: "Posao" },
+  education: { ru: "Обучение", en: "Learning", me: "Kursevi" },
   goods: { ru: "Товары", en: "Goods", me: "Roba" },
   delivery: { ru: "Заказы", en: "Orders", me: "Narudžbe" },
 };

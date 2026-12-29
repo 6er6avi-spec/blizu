@@ -100,6 +100,8 @@ function categoryOf(text: string) {
     )
   )
     return "food";
+  if (/репетитор|преподавател|курсы(?!\s+валют)|уроки|обучени/iu.test(headline))
+    return "education";
   if (
     /консульств|боравак|бухгалтер|юрист|документ|переводчик|регистрац.*фирм/iu.test(
       headline,

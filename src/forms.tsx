@@ -47,6 +47,7 @@ const categoryImage: Record<string, string> = {
   auto: "auto",
   beauty: "wellness",
   business: "business",
+  education: "education",
   goods: "market",
   delivery: "delivery",
 };
