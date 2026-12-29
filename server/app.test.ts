@@ -1579,6 +1579,47 @@ test("a delivery follows the whole route and only its customer confirms receipt"
   }
 });
 
+test("PM-96 keeps recruitment open until all requested performers are selected and supports early close", async () => {
+  const f = fixture();
+  try {
+    const customer = await login(f.app, "customer");
+    const provider = await login(f.app, "provider");
+    const created = await customer.post("/api/requests").send({
+      title: "Нужны два мастера",
+      description: "Нужно одновременно выполнить две независимые части большой работы.",
+      category: "repair", city: "Бар", budget: 200, kind: "service", requestedPerformers: 2,
+    }).expect(201);
+    const requestId = created.body.id;
+    const first = await provider.post(`/api/requests/${requestId}/offers`).send({
+      price: 80, message: "Готов выполнить первую часть работы.", eta: "Завтра",
+    }).expect(201);
+    f.store.run("INSERT INTO offers VALUES (?,?,?,?,?,?,?)", "pm96-second-offer", requestId, "demo-elena", 90, "Готова выполнить вторую часть работы.", "Послезавтра", new Date().toISOString());
+    const firstOrder = await customer.post(`/api/offers/${first.body.id}/accept`).send({}).expect(201);
+    let detail = (await customer.get(`/api/requests/${requestId}`).expect(200)).body.item;
+    assert.equal(detail.status, "open");
+    assert.equal(detail.selectedPerformers, 1);
+    assert.equal(detail.requestedPerformers, 2);
+    const secondOrder = await customer.post("/api/offers/pm96-second-offer/accept").send({}).expect(201);
+    assert.notEqual(firstOrder.body.id, secondOrder.body.id);
+    detail = (await customer.get(`/api/requests/${requestId}`).expect(200)).body.item;
+    assert.equal(detail.status, "closed");
+    assert.equal(detail.selectedPerformers, 2);
+    assert.equal(f.store.get<{ count: number }>("SELECT COUNT(*) count FROM orders WHERE requestId=?", requestId)?.count, 2);
+    await customer.post("/api/requests/" + requestId + "/close").send({}).expect(409);
+
+    const early = await customer.post("/api/requests").send({
+      title: "Нужен ещё один мастер", description: "Нужно выполнить небольшую дополнительную работу в доме.",
+      category: "repair", city: "Бар", budget: 50, kind: "service", requestedPerformers: 3,
+    }).expect(201);
+    await customer.post(`/api/requests/${early.body.id}/close`).send({}).expect(200);
+    await provider.post(`/api/requests/${early.body.id}/offers`).send({
+      price: 40, message: "Могу выполнить эту работу в ближайшее время.", eta: "Завтра",
+    }).expect(409);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("records and server sessions survive reopening a file-backed SQLite database", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-persistence-"));
   const path = join(dir, "blizu.sqlite");
