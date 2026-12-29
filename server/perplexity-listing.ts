@@ -33,7 +33,7 @@ export function listingImprovementPrompt(input: z.infer<typeof listingImproveInp
     "Write in " + languageNames[input.language] + ".",
     "Author's text:",
     input.text,
-  ].join("\\n");
+  ].join("\n");
 }
 
 
