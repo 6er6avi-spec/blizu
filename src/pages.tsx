@@ -68,6 +68,7 @@ import { useMarket } from "./market-state";
 import { OrderProgress } from "./components/OrderProgress";
 import { BrandIllustration } from "./components/BrandIllustration";
 import { getOrderAction } from "./order-state";
+import { RequestAuthorActions } from "./components/RequestAuthorActions";
 import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
@@ -379,10 +380,6 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
       toast(tr("Исполнитель выбран. Условия сохранены в заказе."));
     },
   });
-  const closeRecruitment = useMutation({
-    mutationFn: () => api(`/requests/${id}/close`, { method: "POST", body: json({}) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["request", id] }); toast(tr("Набор исполнителей закрыт.")); },
-  });
   if (isPending)
     return (
       <div className="page-shell">
@@ -417,11 +414,11 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
           </span>
           <h1 className="detail-title">{item.title}</h1>
           <p className="muted small">{tr("Выбрано исполнителей")}: {item.selectedPerformers ?? 0} / {item.requestedPerformers ?? 1}</p>
-          {owner && item.status === "open" && <button className="button secondary" disabled={closeRecruitment.isPending} onClick={() => closeRecruitment.mutate()}>{tr("Закрыть набор досрочно")}</button>}
+          {owner && item.status === "open" && <RequestAuthorActions item={item} />}
           <div className="detail-meta">
             <span>
               <MapPin size={15} />
-              {cityName(item.city, language)}
+              {serviceAreaName(item.serviceCities, item.city, language)}
             </span>
             <span>
               <Clock3 size={15} />

@@ -29,6 +29,14 @@ export function expandServiceArea(type: ServiceAreaType, cities: string[]) {
   return normalizeServiceCities(cities);
 }
 
+/** Определяет вид зоны по сохранённому списку: сам вид в базе не хранится. */
+export function serviceAreaTypeOf(cities: string[]): ServiceAreaType {
+  const covers = (area: string[]) =>
+    cities.length === area.length && area.every((city) => cities.includes(city));
+  if (cities.includes("Вся Черногория") || covers(expandServiceArea("country", []))) return "country";
+  return covers(expandServiceArea("coast", [])) ? "coast" : "selected";
+}
+
 export function serviceAreaLabel(type: ServiceAreaType, cities: string[]) {
   if (type === "country") return "Вся Черногория";
   if (type === "coast") return "Всё побережье";

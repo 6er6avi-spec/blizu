@@ -1215,6 +1215,33 @@ test("workspace next steps come from real offers and a delivery awaiting the cus
   );
 });
 
+test("an author edits a request and closes it after confirming", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const { id } = (await agent.post("/api/requests").send({
+    title: "Собрать шкаф", description: "Нужно собрать шкаф, инструкция есть.",
+    category: "repair", city: "Бар", budget: 40, kind: "service",
+  }).expect(201)).body;
+  mount(`/requests/${id}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Изменить заявку" }));
+  const form = within(screen.getByRole("dialog", { name: "Изменить заявку" }));
+  fireEvent.change(form.getByLabelText(/^Бюджет, €/), { target: { value: "90" } });
+  fireEvent.click(form.getByRole("button", { name: "Сохранить изменения" }));
+  await waitFor(() => {
+    if (screen.queryByRole("dialog")) throw new Error("Dialog is still open");
+  });
+  const saved = (await agent.get(`/api/requests/${id}`).expect(200)).body.item;
+  assert.deepEqual([saved.budget, saved.title, saved.serviceCities], [90, "Собрать шкаф", ["Бар"]]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть заявку" }));
+  const confirm = () => within(screen.getByRole("dialog", { name: "Закрыть заявку?" }));
+  fireEvent.click(confirm().getByRole("button", { name: "Отмена" }));
+  assert.equal((await agent.get(`/api/requests/${id}`).expect(200)).body.item.status, "open");
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть заявку" }));
+  fireEvent.click(confirm().getByRole("button", { name: "Закрыть заявку" }));
+  await screen.findByText("Заявка закрыта");
+  assert.ok(!screen.queryByRole("button", { name: "Изменить заявку" }));
+});
+
 test("delivery answers expose their expanded state and closing a save notification keeps the favorite", async () => {
   mount("/delivery");
   const question = await screen.findByRole("button", {

@@ -244,6 +244,14 @@ const translated = `
 Исполнитель выбран. Условия сохранены в заказе.|Provider selected. The terms are saved in your order.|Izvršilac je izabran. Uslovi su sačuvani u narudžbi.
 Ищет исполнителя|Looking for a provider|Traži izvršioca
 Заявка закрыта|Request closed|Zahtjev je zatvoren
+Изменить заявку|Edit request|Izmijeni zahtjev
+Закрыть заявку|Close request|Zatvori zahtjev
+Закрыть заявку?|Close this request?|Zatvoriti zahtjev?
+Заявка обновлена|Request updated|Zahtjev je ažuriran
+Заявка закрыта.|The request is closed.|Zahtjev je zatvoren.
+Она пропадёт из открытых, и откликнуться на неё будет нельзя. Те, кто уже откликнулся, получат уведомление. Открыть заявку снова не получится.|It will leave the open requests and nobody will be able to reply. People who have already replied will be notified. You won't be able to reopen it.|Nestaće iz otvorenih zahtjeva i niko više neće moći da se javi. Oni koji su se već javili dobiće obavještenje. Zahtjev nećete moći ponovo da otvorite.
+Заявка уже закрыта.|This request is already closed.|Zahtjev je već zatvoren.
+Выберите хотя бы один город.|Choose at least one town.|Izaberite bar jedan grad.
 О задаче|About the task|O zadatku
 Отправление:|Ships from:|Polazište:
 Посмотреть товар|View product|Pogledaj proizvod

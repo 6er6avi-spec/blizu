@@ -456,6 +456,9 @@
   .listing-editor-submit .primary {
     flex: 1;
   }
+  .request-author-actions > .button {
+    flex: 1 1 auto;
+  }
   .workspace-listings .listing-card:has(.listing-card-edit) .listing-card-actions {
     position: static;
     padding: 6px 10px 10px;
@@ -1128,4 +1131,13 @@
     overflow-wrap: normal;
     scroll-snap-align: start;
   }
+}
+.detail-title {
+  overflow-wrap: anywhere;
+}
+.request-author-actions {
+  display: flex;
+  margin: 12px 0 18px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
