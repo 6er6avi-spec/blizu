@@ -1180,12 +1180,12 @@
 
 
 /* Keep the chat actions comfortably separated on desktop and mobile. */
-.conversation-thread form {
+.conversation-thread > form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
 }
-.conversation-thread form > .button.primary {
+.conversation-thread > form > .button.primary {
   margin-top: 4px;
 }
