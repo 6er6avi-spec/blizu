@@ -303,6 +303,42 @@
 .conversation-messages p {
   margin: 3px 0 0;
 }
+.deal-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.deal-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 0;
+}
+.deal-card dl > div {
+  min-width: 0;
+}
+.deal-card dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.deal-card dd {
+  margin: 0;
+  font-weight: 600;
+}
+.deal-card .deal-card-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.deal-card .deal-card-status.is-accepted {
+  color: var(--accent);
+  font-weight: 600;
+}
+.deal-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .publication-modal {
   width: min(660px, calc(100vw - 24px));
   max-width: none;

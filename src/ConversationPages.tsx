@@ -1,16 +1,19 @@
 import { useUiText } from "./lib";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, MessageCircle, Send } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Handshake, MessageCircle, Send } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type {
   ListingConversation,
+  ListingDeal,
   ListingMessage,
   User,
 } from "../shared/types";
 
 import { api, date, json, useAuth } from "./lib";
 import { Empty, ErrorState, Field, FormError, Loading } from "./components/ui";
+import { ListingDealCard } from "./components/ListingDealCard";
+import { ListingDealForm } from "./components/ListingDealForm";
 import { TelegramBotLink } from "./components/TelegramBotLink";
 import { WorkspaceFrame } from "./WorkspacePages";
 
@@ -101,12 +104,13 @@ function ThreadView({ id, user }: { id: string; user: User }) {
   const tr = useUiText();
   const [message, setMessage] = useState("");
   const [image, setImage] = useState<File | null>(null);
+  const [dealOpen, setDealOpen] = useState(false);
   const client = useQueryClient();
   const queryKey = ["conversation", id, user.id];
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) =>
-      api<{ thread: UnifiedConversation; messages: ListingMessage[] }>(
+      api<{ thread: UnifiedConversation; messages: ListingMessage[]; deals: ListingDeal[]; canOfferDeal: boolean }>(
         `/conversations/${id}`,
         { signal },
       ),
@@ -148,6 +152,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
       void client.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
+  const dealFor = (messageId: string) => query.data?.deals.find((deal) => deal.messageId === messageId);
   return (
     <>
       <Link to="/dashboard/messages" className="back-link">
@@ -174,14 +179,20 @@ function ThreadView({ id, user }: { id: string; user: User }) {
                 {query.data.thread.listingTitle} <ArrowUpRight size={14} />
               </Link>
             </div>
+            {query.data.canOfferDeal && (
+              <button type="button" className="button secondary" onClick={() => setDealOpen(true)}>
+                <Handshake size={16} aria-hidden="true" /> {tr("Предложить сделку")}
+              </button>
+            )}
           </div>
           <ol
             className="conversation-messages"
             aria-label={tr("Переписка")}
             aria-live="polite"
           >
-            {query.data.messages.map((item) => (
-              <li
+            {query.data.messages.map((item) => {
+              const deal = dealFor(item.id);
+              return <li
                 key={item.id}
                 className={item.authorId === user.id ? "own-message" : ""}
               >
@@ -190,9 +201,11 @@ function ThreadView({ id, user }: { id: string; user: User }) {
                   <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                 </span>
                 {item.attachmentUrl && <img className="conversation-attachment" src={item.attachmentUrl} alt={tr("Прикреплённое изображение")} loading="lazy" />}
-                {item.text && <p className="preserve-lines">{item.text}</p>}
-              </li>
-            ))}
+                {deal
+                  ? <ListingDealCard deal={deal} userId={user.id} />
+                  : item.text && <p className="preserve-lines">{item.text}</p>}
+              </li>;
+            })}
           </ol>
           <form
             onSubmit={(event) => {
@@ -230,6 +243,12 @@ function ThreadView({ id, user }: { id: string; user: User }) {
             </button>
           </form>
           <TelegramBotLink />
+          {dealOpen && (
+            <ListingDealForm
+              listing={{ id: query.data.thread.contextId, title: query.data.thread.listingTitle }}
+              onClose={() => setDealOpen(false)}
+            />
+          )}
         </section>
       )}
     </>

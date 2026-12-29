@@ -83,6 +83,23 @@ const translated = `
 Ваше сообщение|Your message|Vaša poruka
 Здравствуйте! Объявление ещё актуально?|Hello! Is this still available?|Zdravo! Da li je oglas još aktuelan?
 Отправить сообщение|Send message|Pošalji poruku
+Предложить сделку|Offer a deal|Predloži dogovor
+Что нужно|What you need|Šta vam treba
+Опишите задачу и что должно получиться|Describe the task and the result you expect|Opišite zadatak i očekivani rezultat
+Срок|When|Rok
+Цена|Price|Cijena
+0, если без оплаты|0 if no payment|0 ako je bez plaćanja
+Без оплаты|No payment|Bez plaćanja
+Отправить автору|Send to the author|Pošalji autoru
+Предложение сделки|Deal offer|Prijedlog dogovora
+Ждёт ответа автора|Waiting for the author to reply|Čeka se odgovor autora
+Автор подтвердил|The author confirmed|Autor je potvrdio
+Автор отказался|The author declined|Autor je odbio
+Предложение отозвано|The offer was withdrawn|Prijedlog je povučen
+Подтвердить сделку|Confirm the deal|Potvrdi dogovor
+Отказаться|Decline|Odbij
+Отозвать предложение|Withdraw the offer|Povuci prijedlog
+Открыть сделку|Open the deal|Otvori dogovor
 Все категории|All categories|Sve kategorije
 Дом и ремонт|Home and repairs|Dom i popravke
 Домашняя еда|Homemade food|Domaća hrana

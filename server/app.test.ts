@@ -1121,6 +1121,145 @@ test("authors and operators can edit listings with photos, while other accounts 
   }
 });
 
+test("a deal offered from a listing becomes an order once the author confirms it", async () => {
+  const f = fixture();
+  try {
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const outsider = await login(f.app, "arbiter");
+    const terms = { description: "Повесить три полки и карниз", price: 45.5, eta: "Завтра после 14:00" };
+    await request(f.app).post("/api/listings/l-repair/deals").send(terms).expect(401);
+    await author.post("/api/listings/l-repair/deals").send(terms).expect(400);
+    await buyer.post("/api/listings/l-repair/deals").send({ ...terms, price: -5 }).expect(400);
+    assert.equal((await buyer.get("/api/listings/l-repair/conversation")).body.id, null, "a refused offer leaves no chat");
+
+    const { id, conversationId } = (await buyer.post("/api/listings/l-repair/deals").send(terms).expect(201)).body;
+    await buyer.post("/api/listings/l-repair/deals").send(terms).expect(409);
+    const seenBy = async (who: typeof buyer) =>
+      (await who.get(`/api/conversations/${conversationId}`).expect(200)).body;
+    const offered = await seenBy(author);
+    assert.equal(offered.deals.length, 1);
+    assert.equal(offered.deals[0].status, "pending");
+    assert.equal(offered.deals[0].messageId, offered.messages[0].id);
+    assert.ok(
+      (await author.get("/api/notifications")).body.items.some((item: { text: string }) =>
+        item.text.startsWith("Вам предлагают сделку")),
+    );
+
+    await buyer.post(`/api/deals/${id}/accept`).send({}).expect(403);
+    await author.post(`/api/deals/${id}/withdraw`).send({}).expect(403);
+    await outsider.post(`/api/deals/${id}/decline`).send({}).expect(404);
+    const { orderId } = (await author.post(`/api/deals/${id}/accept`).send({}).expect(201)).body;
+    await author.post(`/api/deals/${id}/accept`).send({}).expect(409);
+    await author.post(`/api/deals/${id}/decline`).send({}).expect(409);
+    for (const who of [buyer, author]) {
+      const [deal] = (await seenBy(who)).deals;
+      assert.deepEqual([deal.status, deal.orderId], ["accepted", orderId]);
+      assert.ok((await who.get("/api/dashboard")).body.orders.some((order: { id: string }) => order.id === orderId));
+    }
+    const { order, events, messages } = (await buyer.get(`/api/orders/${orderId}`).expect(200)).body;
+    assert.deepEqual([order.price, order.status, order.kind, order.requestId], [45.5, "confirmed", "service", null]);
+    assert.match(events[0].note, /Завтра после 14:00.*Повесить три полки/);
+    assert.equal(messages.length, 1, "the order shows the same chat");
+    assert.ok(
+      (await buyer.get("/api/notifications")).body.items.some((item: { href: string }) => item.href === `/orders/${orderId}`),
+    );
+    assert.ok(
+      f.store.get("SELECT 1 FROM pm104_response_timers WHERE conversationId=? AND respondedAt IS NOT NULL", conversationId),
+      "the decision counts as the author's reply",
+    );
+    await author.patch(`/api/orders/${orderId}/status`).send({ status: "in_progress" }).expect(200);
+    await buyer.patch(`/api/orders/${orderId}/status`).send({ status: "completed" }).expect(200);
+    await buyer.post(`/api/orders/${orderId}/review`).send({ rating: 5 }).expect(201);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a deal can be free of charge and the chat stops offering deals once the listing is gone", async () => {
+  const f = fixture();
+  try {
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const terms = { description: "Заберу велосипед сегодня", price: 0, eta: "Сегодня вечером" };
+    await buyer.post("/api/listings/l-repair/deals").send({ ...terms, price: -1 }).expect(400);
+    const { id, conversationId } = (await buyer.post("/api/listings/l-repair/deals").send(terms).expect(201)).body;
+    const chat = async (who: typeof buyer) => (await who.get(`/api/conversations/${conversationId}`).expect(200)).body;
+    assert.match((await chat(author)).messages[0].text, /Без оплаты/);
+    assert.equal((await chat(buyer)).canOfferDeal, false, "one offer at a time");
+    const { orderId } = (await author.post(`/api/deals/${id}/accept`).send({}).expect(201)).body;
+    const { order, events } = (await buyer.get(`/api/orders/${orderId}`).expect(200)).body;
+    assert.equal(order.price, 0);
+    assert.match(events[0].note, /Без оплаты\.$/);
+
+    assert.equal((await chat(buyer)).canOfferDeal, true);
+    assert.equal((await chat(author)).canOfferDeal, false, "the author does not offer deals on their own listing");
+    f.store.run("INSERT INTO listing_response_suspensions VALUES ('l-repair','demo-provider','Проверка',?,3)", new Date().toISOString());
+    assert.equal((await chat(buyer)).canOfferDeal, false, "the listing left the catalogue");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an older orders table is rebuilt for free deals and keeps its rows", () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-orders-"));
+  const path = join(dir, "blizu.sqlite");
+  let store = new Store(path);
+  try {
+    store.db.exec(`
+      PRAGMA foreign_keys=OFF;
+      DROP TABLE orders;
+      CREATE TABLE orders (
+        id TEXT PRIMARY KEY, customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
+        requestId TEXT REFERENCES requests(id), title TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL,
+        price REAL NOT NULL CHECK(price>0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+      );
+      INSERT INTO orders VALUES ('old','u1','u2',NULL,'Ремонт','service','Бар',45.5,'completed','2026-01-01','2026-01-02');
+      INSERT INTO events VALUES ('e1','old','completed','Готово','2026-01-02');
+    `);
+    const before = store.get("SELECT * FROM orders WHERE id='old'");
+    store.close();
+    store = new Store(path);
+    assert.deepEqual(store.get("SELECT * FROM orders WHERE id='old'"), before);
+    assert.equal(store.get<{ orderId: string }>("SELECT orderId FROM events WHERE id='e1'")?.orderId, "old");
+    const { sql } = store.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name='orders'")!;
+    assert.match(sql, /CHECK\(price>=0\)/);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a declined or withdrawn deal makes no order and lets the buyer offer again", async () => {
+  const f = fixture();
+  try {
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const orders = () => f.store.get<{ count: number }>("SELECT COUNT(*) count FROM orders")!.count;
+    const before = orders();
+    const offer = async () =>
+      (await buyer.post("/api/listings/l-repair/deals")
+        .send({ description: "Починить кран на кухне", price: 30, eta: "На этой неделе" }).expect(201)).body;
+    const first = await offer();
+    await author.post(`/api/deals/${first.id}/decline`).send({}).expect(200);
+    const second = await offer();
+    await buyer.post(`/api/deals/${second.id}/withdraw`).send({}).expect(200);
+    await author.post(`/api/deals/${second.id}/accept`).send({}).expect(409);
+    const third = await offer();
+    assert.equal(third.conversationId, first.conversationId, "one chat per listing");
+    f.store.run(
+      "INSERT INTO account_restrictions (userId,reason,operatorId,createdAt) VALUES ('demo-customer','Проверка','demo-operator',?)",
+      new Date().toISOString(),
+    );
+    await author.post(`/api/deals/${third.id}/accept`).send({}).expect(409);
+    const { deals } = (await author.get(`/api/conversations/${first.conversationId}`).expect(200)).body;
+    assert.deepEqual(deals.map((deal: { status: string }) => deal.status), ["declined", "withdrawn", "pending"]);
+    assert.equal(orders(), before);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("listing conversations notify the author and only participants can read or reply", async () => {
   const f = fixture();
   try {

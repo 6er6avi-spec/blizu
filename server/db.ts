@@ -126,19 +126,22 @@ export class Store {
     if (!requestColumns.some((column) => column.name === "requestedPerformers"))
       this.db.exec("ALTER TABLE requests ADD COLUMN requestedPerformers INTEGER NOT NULL DEFAULT 1 CHECK(requestedPerformers BETWEEN 1 AND 100)");
     const ordersSql = (this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").get() as { sql: string } | undefined)?.sql ?? "";
-    if (/requestId TEXT UNIQUE/i.test(ordersSql)) {
+    // Перестраиваем таблицу, если в ней остались старые ограничения: одна сделка на заявку (PM-96) и цена только больше нуля (PM-87).
+    if (/requestId TEXT UNIQUE|CHECK\(price>0\)/i.test(ordersSql)) {
       this.db.exec("PRAGMA foreign_keys=OFF");
       try {
         this.db.exec(`
-          CREATE TABLE orders_pm96 (
+          BEGIN;
+          CREATE TABLE orders_rebuilt (
             id TEXT PRIMARY KEY, customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
             requestId TEXT REFERENCES requests(id), title TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL,
-            price REAL NOT NULL CHECK(price>0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+            price REAL NOT NULL CHECK(price>=0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
           );
-          INSERT INTO orders_pm96 SELECT id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt FROM orders;
+          INSERT INTO orders_rebuilt SELECT id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt FROM orders;
           DROP TABLE orders;
-          ALTER TABLE orders_pm96 RENAME TO orders;
+          ALTER TABLE orders_rebuilt RENAME TO orders;
           CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
+          COMMIT;
         `);
       } finally {
         this.db.exec("PRAGMA foreign_keys=ON");
