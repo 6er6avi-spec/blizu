@@ -1226,7 +1226,9 @@ test("an author edits a request and closes it after confirming", async () => {
   const form = within(screen.getByRole("dialog", { name: "Изменить заявку" }));
   fireEvent.change(form.getByLabelText(/^Бюджет, €/), { target: { value: "90" } });
   fireEvent.click(form.getByRole("button", { name: "Сохранить изменения" }));
-  await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+  await waitFor(() => {
+    if (screen.queryByRole("dialog")) throw new Error("Dialog is still open");
+  });
   const saved = (await agent.get(`/api/requests/${id}`).expect(200)).body.item;
   assert.deepEqual([saved.budget, saved.title, saved.serviceCities], [90, "Собрать шкаф", ["Бар"]]);
 
