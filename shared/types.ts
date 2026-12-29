@@ -108,7 +108,7 @@ export type Listing = {
   category: string;
   city: string;
   serviceCities?: string[];
-  serviceAreaType?: "selected" | "coast" | "country";
+  serviceAreaType?: "selected" | "coast" | "country" | "online";
   price: number;
   negotiablePrice: boolean;
   exchange: boolean;

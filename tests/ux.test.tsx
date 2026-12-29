@@ -814,6 +814,32 @@ test("search history and real price validation help refine or recover a search",
   );
 });
 
+test("a listing keeps the service area picked by button and is published online", async () => {
+  await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  mount("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Добавить объявление" }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText("Название предложения"), {
+    target: { value: "Уроки сербского по видеосвязи" },
+  });
+  fireEvent.change(form.getByLabelText("Расскажите о своём предложении"), {
+    target: { value: "Занимаемся по видеосвязи в удобное время, материалы дам." },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Онлайн" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.change(form.getByLabelText("Стоимость от, €"), { target: { value: "15" } });
+  fireEvent.click(form.getByRole("button", { name: "Опубликовать предложение" }));
+  await screen.findByRole("heading", { name: "Уроки сербского по видеосвязи", level: 1 });
+  assert.equal(
+    fixture.store.get<{ city: string }>(
+      "SELECT city FROM listings WHERE title=?",
+      "Уроки сербского по видеосвязи",
+    )?.city,
+    "Онлайн",
+  );
+});
+
 test("mobile filters apply category and sort together and keep the selected city", async () => {
   mount("/?city=Бар");
   const categories = within(

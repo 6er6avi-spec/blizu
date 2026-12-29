@@ -20,6 +20,7 @@ import { Field, FormError, Modal } from "./components/ui";
 import { AuthProviders } from "./components/AuthProviders";
 import { PriceTypePicker } from "./components/PriceTypePicker";
 import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
+import type { ServiceAreaType } from "../shared/service-area";
 import { categoryName, cityName } from "./market-copy";
 import { priceFields, priceTypeLabel, type PriceType } from "../shared/listing-price";
 import type { RequestDraft } from "../shared/assistant-stream";
@@ -698,6 +699,14 @@ export function CreateModal({
     e.preventDefault();
     mutation.mutate(new FormData(e.currentTarget));
   }
+  // Зону выбирают кнопками, они не вызывают onChange формы: забираем поля перед уходом с шага.
+  function openListingStep(step: number) {
+    if (listingForm.current) {
+      const values = Object.fromEntries(new FormData(listingForm.current)) as Record<string, string>;
+      setDrafts((current) => ({ ...current, listing: { ...current.listing, ...values } }));
+    }
+    setListingStep(step);
+  }
   return (
     <Modal
       title={
@@ -952,7 +961,8 @@ export function CreateModal({
           )}
           <ServiceAreaPicker
             defaultCities={savedServiceCities(draft.serviceCities, draft.city ?? preset?.city ?? user?.city ?? "Будва")}
-            defaultType={(draft.serviceAreaType as "selected" | "coast" | "country") ?? "selected"}
+            defaultType={(draft.serviceAreaType as ServiceAreaType) ?? "selected"}
+            allowOnline={kind === "listing"}
           />
         </div>
           </>
@@ -1105,7 +1115,7 @@ export function CreateModal({
                   className={listingStep === index ? "active" : ""}
                   aria-current={listingStep === index ? "step" : undefined}
                   disabled={mutation.isPending || index > listingStep}
-                  onClick={() => setListingStep(index)}
+                  onClick={() => openListingStep(index)}
                 >
                   {index + 1}. {label}
                 </button>
@@ -1117,7 +1127,7 @@ export function CreateModal({
                 className="button primary full"
                 onClick={() => {
                   if (listingForm.current?.reportValidity()) {
-                    setListingStep((step) => Math.min(2, step + 1));
+                    openListingStep(Math.min(2, listingStep + 1));
                   }
                 }}
               >
@@ -1127,7 +1137,7 @@ export function CreateModal({
               <button
                 type="button"
                 className="button secondary full"
-                onClick={() => setListingStep(0)}
+                onClick={() => openListingStep(0)}
               >
                 {tr("Вернуться к описанию")}
               </button>

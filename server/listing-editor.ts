@@ -11,7 +11,7 @@ import { listingPriceType, priceTypeLabel } from "../shared/listing-price.js";
 import type { Listing } from "../shared/types.js";
 import type { Store } from "./db.js";
 import { HttpError } from "./errors.js";
-import { COASTAL_CITIES, expandServiceArea } from "../shared/service-area.js";
+import { COASTAL_CITIES, ONLINE, expandServiceArea } from "../shared/service-area.js";
 import { audit, isBlocked } from "./moderation.js";
 
 const uploadedImage = /^edit-[a-f0-9]{32}\.webp$/;
@@ -70,7 +70,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
       editable(id, actorId);
     return {
       ...fields,
-      serviceAreaType: JSON.parse(serviceCities).length === 12 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
+      serviceAreaType: JSON.parse(serviceCities).includes(ONLINE) ? "online" : JSON.parse(serviceCities).length === 12 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
       serviceCities: JSON.parse(serviceCities) as string[],
       price: priceKnown && !negotiablePrice && !exchange ? price : null,
       negotiablePrice: Boolean(negotiablePrice),

@@ -1871,6 +1871,60 @@ test("cross-site writes are blocked and all API responses disable caching", asyn
 });
 
 
+test("an online listing is found in any city and by its own filter", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const base = {
+      title: "Уроки английского по видеосвязи",
+      description: "Занимаемся по видеосвязи в удобное время, первый урок бесплатный.",
+      category: "business",
+      price: 15,
+      unit: "занятие",
+    };
+    const { id } = (
+      await provider.post("/api/listings").send({
+        ...base, city: "Онлайн", serviceAreaType: "online", serviceCities: ["Онлайн"],
+      }).expect(201)
+    ).body;
+    const found = async (query: Record<string, string>) =>
+      (await request(f.app).get("/api/listings").query({ limit: "100", ...query }).expect(200))
+        .body.items.map((item: { id: string }) => item.id) as string[];
+    for (const cities of ["Бар", "Подгорица", "Бар,Будва", "Онлайн"])
+      assert.ok((await found({ cities })).includes(id), cities);
+    assert.ok((await found({ city: "Никшич" })).includes(id));
+    assert.deepEqual(await found({ cities: "Онлайн" }), [id]);
+    assert.deepEqual((await request(f.app).get(`/api/listings/${id}`).expect(200)).body.item.serviceCities, ["Онлайн"]);
+
+    const customer = await login(f.app, "customer");
+    const wanted = {
+      title: "Нужен учитель английского",
+      description: "Ищу учителя для подготовки к экзамену, два раза в неделю.",
+      category: "business", budget: 100, kind: "service",
+    };
+    await customer.post("/api/requests").send({ ...wanted, city: "Онлайн" }).expect(400);
+    const requestId = (
+      await customer.post("/api/requests").send({ ...wanted, city: "Цетине", serviceCities: ["Цетине"] }).expect(201)
+    ).body.id;
+    assert.ok(f.store.get(
+      "SELECT id FROM notifications WHERE userId='demo-provider' AND href=?",
+      `/requests/${requestId}`,
+    ));
+
+    const editor = (await provider.get(`/api/listings/${id}/edit`).expect(200)).body;
+    assert.equal(editor.serviceAreaType, "online");
+    const { id: _id, imported: _imported, ...fields } = editor;
+    await provider.patch(`/api/listings/${id}`).send({
+      ...fields, city: "Бар", serviceAreaType: "selected", serviceCities: ["Бар"], photos: [],
+    }).expect(200);
+    assert.ok((await found({ cities: "Бар" })).includes(id));
+    assert.ok(!(await found({ cities: "Подгорица" })).includes(id));
+    assert.deepEqual(await found({ cities: "Онлайн" }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("service areas include listings and requests in every selected city", async () => {
   const f = fixture();
   try {
