@@ -618,7 +618,7 @@ export function seedDemo(store: Store) {
       origin,
     ] of requests)
       store.run(
-        "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         "demo-customer",
         title,
