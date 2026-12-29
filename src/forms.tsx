@@ -640,7 +640,7 @@ export function CreateModal({
       }
       return api<{ id: string }>("/requests", {
         method: "POST",
-        body: json({ ...body, budget: Number(values.budget || 0) }),
+        body: json({ ...body, budget: Number(values.budget || 0), requestedPerformers: Number(values.requestedPerformers || 1) }),
       });
     },
     onSuccess: (result) => {
