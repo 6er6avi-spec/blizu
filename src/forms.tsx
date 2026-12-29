@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -54,11 +54,13 @@ export function AuthModal({
   onClose,
   onSuccess,
   googleEmailExists = false,
+  googleAccountBlocked = false,
 }: {
   demo: boolean;
   onClose: () => void;
   onSuccess: () => void;
   googleEmailExists?: boolean;
+  googleAccountBlocked?: boolean;
 }) {
   const tr = useUiText();
   const toast = useToast();
@@ -86,6 +88,24 @@ export function AuthModal({
   const [pending, setPending] = useState(false);
   const auth = useAuth();
   const qc = useQueryClient();
+  function applyBlocked(result: { blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }) {
+    setError("");
+    setBlockedReason(result.reason);
+    setBlockedCredentials(null);
+    setAppealStatus(result.appeal ?? null);
+  }
+  useEffect(() => {
+    if (!googleAccountBlocked) return;
+    void setAuthOpenForBlocked();
+  }, [googleAccountBlocked]);
+  async function setAuthOpenForBlocked() {
+    try {
+      const status = await api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", { method: "POST", body: json({}) });
+      if (status.blocked) applyBlocked({ blocked: true, reason: status.reason, appeal: status.appeal });
+    } catch {
+      setError("Не удалось проверить статус блокировки. Повторите вход.");
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
@@ -173,8 +193,9 @@ export function AuthModal({
             setError("");
             setPending(true);
             try {
-              await auth.emailCodeLogin(emailForCode, emailCode);
-              onSuccess();
+              const result = await auth.emailCodeLogin(emailForCode, emailCode);
+              if (result?.blocked) applyBlocked(result);
+              else onSuccess();
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -358,7 +379,7 @@ export function AuthModal({
         </button>
       </form>
       )}
-      {blockedReason && blockedCredentials && (
+      {blockedReason && (
         <section className="form-stack" aria-label={tr("Апелляция на блокировку")}>
           <div className="form-error" role="alert">
             <strong>{tr("Доступ к аккаунту ограничен")}</strong>
@@ -383,7 +404,7 @@ export function AuthModal({
               try {
                 await api("/auth/appeals", {
                   method: "POST",
-                  body: json({ ...blockedCredentials, description: appealText }),
+                  body: json({ ...(blockedCredentials ?? {}), description: appealText }),
                 });
                 setAppealStatus({ status: "open", resolution: "", updatedAt: new Date().toISOString() });
                 toast(tr("Апелляция отправлена"), "success");
