@@ -122,6 +122,28 @@ export class Store {
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
     `);
+    const requestColumns = this.db.prepare("PRAGMA table_info(requests)").all() as { name: string }[];
+    if (!requestColumns.some((column) => column.name === "requestedPerformers"))
+      this.db.exec("ALTER TABLE requests ADD COLUMN requestedPerformers INTEGER NOT NULL DEFAULT 1 CHECK(requestedPerformers BETWEEN 1 AND 100)");
+    const ordersSql = this.db.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'")?.sql ?? "";
+    if (/requestId TEXT UNIQUE/i.test(ordersSql)) {
+      this.db.exec("PRAGMA foreign_keys=OFF");
+      try {
+        this.db.exec(`
+          CREATE TABLE orders_pm96 (
+            id TEXT PRIMARY KEY, customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
+            requestId TEXT REFERENCES requests(id), title TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL,
+            price REAL NOT NULL CHECK(price>0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+          );
+          INSERT INTO orders_pm96 SELECT id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt FROM orders;
+          DROP TABLE orders;
+          ALTER TABLE orders_pm96 RENAME TO orders;
+          CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
+        `);
+      } finally {
+        this.db.exec("PRAGMA foreign_keys=ON");
+      }
+    }
     this.db.exec(`
       UPDATE users
       SET rating = COALESCE((
