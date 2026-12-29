@@ -42,10 +42,12 @@ import {
   isBlocked,
   operatorAccessSql,
   VISIBLE_LISTING_SQL,
+  WITHDRAWN_LISTING_SQL,
 } from "./moderation.js";
 import { registerOperatorRoutes } from "./operator.js";
 import { attachListingSources } from "./listing-sources.js";
 import { createListingEditor, isListingImageFile } from "./listing-editor.js";
+import { setListingWithdrawn } from "./listing-withdrawal.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
@@ -1311,8 +1313,12 @@ export function createApp(options: AppOptions = {}) {
       String(item.id),
     );
     const ownerBlocked = isBlocked(store, String(item.providerId));
+    const withdrawn = !!store.get(
+      "SELECT listingId FROM listing_withdrawals WHERE listingId=?",
+      String(item.id),
+    );
     if (
-      (hidden || ownerBlocked) &&
+      (hidden || ownerBlocked || withdrawn) &&
       member?.id !== item.providerId &&
       !member?.isOperator
     )
@@ -1348,12 +1354,17 @@ export function createApp(options: AppOptions = {}) {
             ? {
                 hidden: !!hidden,
                 ownerBlocked,
+                withdrawn,
                 moderationReason: hidden?.reason ?? "",
               }
             : {}),
         },
       ])[0],
     });
+  });
+  app.put("/api/listings/:id/withdrawn", requireUser, (req: AuthRequest, res) => {
+    const { withdrawn } = z.object({ withdrawn: z.boolean() }).strict().parse(req.body);
+    res.json(setListingWithdrawn(store, String(req.params.id), req.user!.id, withdrawn));
   });
   app.get("/api/listings/:id/edit", requireUser, (req: AuthRequest, res) => {
     res.set("Cache-Control", "no-store");
@@ -1919,7 +1930,7 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,(SELECT COUNT(*) FROM order_reviews r WHERE r.revieweeId=u.id) providerReviewCount,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason,${WITHDRAWN_LISTING_SQL} withdrawn FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
@@ -1927,6 +1938,7 @@ export function createApp(options: AppOptions = {}) {
           tags: JSON.parse(l.tags),
           serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
+          withdrawn: !!l.withdrawn,
           providerVerified: !!l.providerVerified,
           negotiablePrice: !!l.negotiablePrice,
         }))),

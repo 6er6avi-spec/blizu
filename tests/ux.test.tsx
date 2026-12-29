@@ -1251,6 +1251,26 @@ test("delivery answers expose their expanded state and closing a save notificati
   );
 });
 
+test("an author takes a listing off display and puts it back", async () => {
+  await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  const title = "Объявление для снятия с витрины";
+  const { id } = (await agent.post("/api/listings").send({
+    title, description: "Объявление проверяет кнопку снятия и возврата.",
+    category: "goods", city: "Бар", price: 20, unit: "товар",
+  }).expect(201)).body;
+  mount("/dashboard?tab=listings");
+  fireEvent.click(await screen.findByRole("button", { name: `Снять с витрины: ${title}` }));
+  await screen.findByRole("button", { name: `Вернуть на витрину: ${title}` });
+  assert.ok(screen.getByText("Снято с витрины"));
+  cleanup();
+  mount(`/listings/${id}`);
+  await screen.findByText("Вы сняли это объявление. В каталоге его нет, переписка по нему сохранена.");
+  assert.ok(!screen.queryByRole("button", { name: "В избранное" }));
+  fireEvent.click(screen.getByRole("button", { name: `Вернуть на витрину: ${title}` }));
+  await screen.findByRole("button", { name: `Снять с витрины: ${title}` });
+  assert.equal((await agent.get(`/api/listings/${id}`).expect(200)).body.item.withdrawn, false);
+});
+
 test("an arbiter can open the listings tab and publish from the header", async () => {
   await agent.post("/api/auth/demo").send({ role: "arbiter" }).expect(200);
   mount("/dashboard?tab=listings");

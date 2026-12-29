@@ -1,6 +1,15 @@
 import type { Language } from "./lib";
 
 const translated = `
+Снять с витрины|Take off display|Ukloni iz ponude
+Вернуть на витрину|Put back on display|Vrati u ponudu
+Снято с витрины|Taken off display|Uklonjeno iz ponude
+Снято автором|Withdrawn by the author|Povukao autor
+Объявление снято с витрины. Переписка сохранена.|The listing is off display. Your messages are kept.|Oglas je uklonjen iz ponude. Prepiska je sačuvana.
+Объявление снова в каталоге.|The listing is back in the catalogue.|Oglas je ponovo u katalogu.
+Ваше снятие отменено, но объявление скрыто сервисом и в каталоге не появится.|You restored the listing, but the service is hiding it, so it won't appear in the catalogue.|Vratili ste oglas, ali ga servis skriva, pa se neće pojaviti u katalogu.
+Вы сняли это объявление. В каталоге его нет, переписка по нему сохранена.|You took this listing off display. It is not in the catalogue, and its messages are kept.|Uklonili ste ovaj oglas iz ponude. Nema ga u katalogu, a prepiska je sačuvana.
+Автор снял это объявление с витрины.|The author took this listing off display.|Autor je uklonio ovaj oglas iz ponude.
 Уведомления по электронной почте|Email notifications|Obavještenja putem e-pošte
 Загружаем настройки…|Loading settings…|Učitavanje podešavanja…
 Не удалось загрузить настройки уведомлений.|Could not load notification settings.|Nije moguće učitati podešavanja obavještenja.

@@ -71,6 +71,7 @@ import { getOrderAction } from "./order-state";
 import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
+import { ListingWithdrawButton } from "./components/ListingWithdrawButton";
 import { ListingConversationForm } from "./components/ListingConversationForm";
 import { useListingConversation } from "./listing-conversation";
 import { listingAuthor, listingCity } from "./listing-format";
@@ -611,7 +612,7 @@ export function ListingPage({
     queryFn: () => api<{ item: Listing }>(`/listings/${id}`),
   });
   useEffect(() => {
-    if (data?.item && !data.item.hidden && !data.item.ownerBlocked)
+    if (data?.item && !data.item.hidden && !data.item.ownerBlocked && !data.item.withdrawn)
       market.remember(data.item);
   }, [data?.item]);
   if (isPending)
@@ -675,7 +676,7 @@ function ListingDetail({
   const contact = listing.publicContact;
   const price = listing.negotiablePrice ? tr("По договорённости") : source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
-  const visible = !listing.hidden && !listing.ownerBlocked;
+  const visible = !listing.hidden && !listing.ownerBlocked && !listing.withdrawn;
   const owner = user?.id === listing.providerId;
   const canEdit = owner || user?.isOperator === true;
   function toggleEditor(open: boolean) {
@@ -825,6 +826,14 @@ function ListingDetail({
           {tr("Скрыто оператором:")} {listing.moderationReason}
         </p>
       )}
+      {listing.withdrawn && (
+        <p className="listing-moderation-notice">
+          <EyeOff size={17} />
+          {owner
+            ? tr("Вы сняли это объявление. В каталоге его нет, переписка по нему сохранена.")
+            : tr("Автор снял это объявление с витрины.")}
+        </p>
+      )}
       {listing.ownerBlocked && (
         <p className="listing-moderation-notice">
           {tr("Автор заблокирован. Предложение недоступно в каталоге.")}
@@ -871,6 +880,9 @@ function ListingDetail({
                 </button>
               ) : null}
             </div>
+            {owner && (
+              <ListingWithdrawButton listing={listing} className="button secondary full" />
+            )}
             {contact && (
               <div
                 id="listing-contacts"

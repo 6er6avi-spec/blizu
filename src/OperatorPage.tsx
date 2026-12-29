@@ -601,7 +601,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                             tone={
                               item.hidden
                                 ? "attention"
-                                : item.ownerBlocked
+                                : item.ownerBlocked || item.withdrawn
                                   ? "neutral"
                                   : "good"
                             }
@@ -610,7 +610,9 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                               ? tr("Скрыто оператором")
                               : item.ownerBlocked
                                 ? tr("Недоступно в каталоге")
-                                : tr("В каталоге")}
+                                : item.withdrawn
+                                  ? tr("Снято автором")
+                                  : tr("В каталоге")}
                           </Badge>
                         </div>
                         {item.moderationReason && (

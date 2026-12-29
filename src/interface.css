@@ -460,10 +460,24 @@
     position: static;
     padding: 6px 10px 10px;
   }
-  .workspace-listings .listing-card .listing-card-edit {
+  .workspace-listings .listing-card :is(.listing-card-edit, .listing-card-withdraw) {
     display: inline-flex;
+    flex: 1 1 100%;
+    justify-content: center;
     min-height: 44px;
   }
+}
+.workspace-listings .listing-card-actions {
+  flex-wrap: wrap;
+}
+.workspace-listings .listing-card-withdraw {
+  flex: 1 1 100%;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+[data-theme="dark"] .listing-moderation-label {
+  color: #e3bd8f;
 }
 .publication-modal .listing-contact-fields {
   margin: 0;

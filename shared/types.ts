@@ -117,6 +117,7 @@ export type Listing = {
   hidden?: boolean;
   moderationReason?: string;
   ownerBlocked?: boolean;
+  withdrawn?: boolean;
   photos?: string[];
   source?: ListingSource;
   publicContact?: { telegram: string; viber: string };
