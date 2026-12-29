@@ -115,6 +115,7 @@ export type Listing = {
   reviewCount: number;
   createdAt: string;
   hidden?: boolean;
+  responseSuspended?: boolean;
   moderationReason?: string;
   ownerBlocked?: boolean;
   photos?: string[];
