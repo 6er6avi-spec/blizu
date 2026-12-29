@@ -898,11 +898,9 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
-                    let serviceArea = String(values.city ?? preset?.city ?? "").trim();
-                    try {
-                      const cities = JSON.parse(String(values.serviceCities ?? "[]"));
-                      if (Array.isArray(cities) && cities.length) serviceArea = cities.join(", ");
-                    } catch {}
+                    // The service-area step comes after the AI description step.
+                    // For a new listing, never infer its city from profile/default form values.
+                    const serviceArea = String(preset?.city ?? "").trim();
                     const response = await api<{ description: string }>("/listings/ai-description", {
                       method: "POST",
                       body: json({
