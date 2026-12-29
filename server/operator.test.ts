@@ -9,13 +9,14 @@ import { Store } from "./db.js";
 import { provisionOperator } from "./provision-operator.js";
 
 const reason = "Проверено командой: обнаружено нарушение правил сервиса.";
-function fixture() {
+function fixture(extra: Partial<import("./app.js").AppOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-operator-"));
   const f = createApp({
     store: new Store(":memory:"),
     demo: true,
     dataDir: dir,
     origin: "https://blizu.test",
+    ...extra,
   });
   return {
     ...f,
@@ -630,6 +631,39 @@ test("blocked account owners can submit one authenticated appeal and operators c
     const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
     assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
     assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test("blocked account can use verified email-code session for appeal only", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture({
+    emailCodePepper: "appeal-test-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const op = await login(f.app, "operator");
+    await op.patch("/api/operator/users/demo-provider").send({ action: "block", reason }).expect(200);
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/email/start").send({ email: "provider@demo.blizu.local" }).expect(200);
+    const verified = await agent.post("/api/auth/email/verify")
+      .send({ email: "provider@demo.blizu.local", code: sent[0].code }).expect(200);
+    assert.equal(verified.body.blocked, true);
+    assert.equal(verified.body.reason, reason);
+    assert.equal((await agent.post("/api/auth/appeals/status").send({}).expect(200)).body.blocked, true);
+    await agent.post("/api/auth/appeals").send({
+      description: "Прошу повторно проверить блокировку моего аккаунта.",
+    }).expect(201);
+    await agent.post("/api/auth/appeals").send({
+      description: "Повторно прошу проверить блокировку моего аккаунта.",
+    }).expect(409);
+    await agent.get("/api/auth/me").expect(200).expect(({ body }) => assert.equal(body.user, null));
+    await agent.get("/api/dashboard").expect(401);
+    await agent.get("/api/listings").expect(200);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/appeals/status").send({}).expect(400);
   } finally {
     f.cleanup();
   }
