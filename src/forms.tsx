@@ -938,7 +938,7 @@ export function CreateModal({
               <button
                 type="button"
                 className="button secondary full"
-                disabled={aiBusy || !(descriptionTextarea.current?.value.trim() || draft.description?.trim() || preset?.description?.trim())}
+                disabled={aiBusy}
                 onClick={async () => {
                   const currentText = descriptionTextarea.current?.value.trim()
                     || String(draft.description ?? preset?.description ?? "").trim();
