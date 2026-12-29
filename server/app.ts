@@ -606,7 +606,9 @@ export function createApp(options: AppOptions = {}) {
       await addTelegramToAccount(pending.userId, identity);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
-    await signInWithTelegram(res, identity);
+    const result = await signInWithTelegram(res, identity);
+    if ("blocked" in result && result.blocked)
+      return res.redirect(appOrigin + "/?auth_error=account_blocked");
     res.redirect(appOrigin);
   });
   // Adds Telegram as one more way to sign in to an existing account.
@@ -672,7 +674,7 @@ export function createApp(options: AppOptions = {}) {
       );
     });
     void linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
-    return startSession(res, id);
+    return { user: startSession(res, id) };
   }
   const telegramLoginToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
   const telegramLoginExpired = "Ссылка для входа устарела или уже использована. Начните вход заново.";
