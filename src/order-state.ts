@@ -19,13 +19,14 @@ export function getOrderAction(order: Order, userId: string) {
           arrived: { status: "completed", label: "Подтвердить получение" },
         }
       : {
-          confirmed: { status: "in_progress", label: "Начать работу" },
-          in_progress: { status: "completed", label: "Подтвердить выполнение" },
+          confirmed: { status: "completed", label: "Отметить выполнение" },
+          in_progress: { status: "completed", label: "Отметить выполнение" },
         };
   const action = actions[order.status];
-  return action && (action.status === "completed" ? owner : provider)
-    ? action
-    : null;
+  if (!action) return null;
+  if (order.kind === "service" && action.status === "completed")
+    return owner || provider ? action : null;
+  return action.status === "completed" ? (owner ? action : null) : (provider ? action : null);
 }
 
 export function getOrderPosition(order: Pick<Order, "kind" | "status">) {
