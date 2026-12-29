@@ -72,6 +72,7 @@ import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
+import { ListingDealForm } from "./components/ListingDealForm";
 import { useListingConversation } from "./listing-conversation";
 import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
@@ -649,6 +650,7 @@ function ListingDetail({
   const [params, setParams] = useSearchParams();
   const [shareUrl, setShareUrl] = useState("");
   const [messageOpen, setMessageOpen] = useState(false);
+  const [dealOpen, setDealOpen] = useState(false);
   const conversationId = useListingConversation(
     listing.id,
     user?.id !== listing.providerId,
@@ -899,6 +901,15 @@ function ListingDetail({
                 )}
               </div>
             )}
+            {visible && !owner && !source && (!user || isMarketplaceUser(user.role)) && (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => authorize(() => setDealOpen(true))}
+              >
+                <Handshake size={17} aria-hidden="true" /> {tr("Предложить сделку")}
+              </button>
+            )}
             {visible && (
               <button
                 className="button secondary full listing-detail-save"
@@ -1036,6 +1047,12 @@ function ListingDetail({
         <ListingConversationForm
           listing={listing}
           onClose={() => setMessageOpen(false)}
+        />
+      )}
+      {dealOpen && (
+        <ListingDealForm
+          listing={{ id: listing.id, title: listing.title, price: listing.negotiablePrice ? undefined : listing.price }}
+          onClose={() => setDealOpen(false)}
         />
       )}
       {shareUrl && (

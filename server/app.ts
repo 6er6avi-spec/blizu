@@ -48,6 +48,7 @@ import { attachListingSources } from "./listing-sources.js";
 import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
+import { registerListingDealRoutes } from "./listing-deals.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
 import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
 import {
@@ -1157,7 +1158,8 @@ export function createApp(options: AppOptions = {}) {
     });
     res.json({ ok: true });
   });
-  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
+  const listingChat = registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
+  registerListingDealRoutes(app, store, requireUser, requireMarketplaceUser, listingChat);
   registerMessengerInterestRoutes(app, store, requireUser, {
     sendEmail: options.sendMessengerInterestEmail,
     adminEmail: options.messengerInterestEmail ?? "cap7goo@gmail.com",

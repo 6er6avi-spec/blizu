@@ -255,6 +255,20 @@ export type ListingMessage = {
   createdAt: string;
   attachmentUrl?: string | null;
 };
+/** Предложение сделки по объявлению. В чате стоит на месте сообщения messageId. */
+export type ListingDeal = {
+  id: string;
+  listingId: string;
+  conversationId: string;
+  messageId: string;
+  customerId: string;
+  providerId: string;
+  description: string;
+  price: number;
+  eta: string;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  orderId: string | null;
+};
 export type OrderDetail = {
   order: Order;
   events: OrderEvent[];

@@ -1336,6 +1336,31 @@ test("a listing opens the chat already started with its author instead of a new 
   assert.equal(screen.queryByRole("dialog"), null);
 });
 
+test("a buyer offers a deal from a listing and the author confirms it in the chat", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const buyerPage = mount("/listings/l-repair");
+  await screen.findByRole("button", { name: "Меню аккаунта" });
+  fireEvent.click(await screen.findByRole("button", { name: "Предложить сделку" }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText("Что нужно"), { target: { value: "Повесить три полки в спальне" } });
+  fireEvent.change(form.getByLabelText("Ваша цена, €"), { target: { value: "40" } });
+  fireEvent.change(form.getByLabelText("Срок"), { target: { value: "В субботу утром" } });
+  fireEvent.click(form.getByRole("button", { name: "Отправить автору" }));
+  await screen.findByText("Ждёт ответа автора");
+  await screen.findByRole("button", { name: "Отозвать предложение" });
+  assert.equal(screen.queryByRole("button", { name: "Подтвердить сделку" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Предложить сделку" }), null);
+  buyerPage.unmount();
+  client.clear();
+
+  await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  const { conversationId } = fixture.store.get<{ conversationId: string }>("SELECT conversationId FROM listing_deals")!;
+  mount(`/dashboard/messages/${conversationId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Подтвердить сделку" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Открыть сделку" }));
+  await screen.findByRole("button", { name: /Начать работу/ });
+});
+
 test("personal workspace links to the order list and shows listings", async () => {
   await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
   mount("/dashboard");
