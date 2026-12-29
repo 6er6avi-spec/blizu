@@ -420,10 +420,9 @@ export function createApp(options: AppOptions = {}) {
   function getAppealSessionUser(req: AuthRequest) {
     const token = req.cookies.blizu_session;
     if (typeof token !== "string") return null;
-    return store.get<User & { reason: string }>(
-      `SELECT u.*,ar.reason FROM sessions s
+    return store.get<User>(
+      `SELECT u.* FROM sessions s
        JOIN users u ON u.id=s.userId
-       JOIN account_restrictions ar ON ar.userId=u.id
        WHERE s.token=? AND s.expiresAt>?`,
       digest(token),
       now(),
