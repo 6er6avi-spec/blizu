@@ -16,5 +16,5 @@ test("listing photo validation reports the specific unsupported file", () => {
     new File(["jpeg"], "good.jpg", { type: "image/jpeg" }),
     new File(["gif"], "unsupported.gif", { type: "image/gif" }),
   ];
-  assert.match(validateListingPhotos(files) ?? "", /unsupported\\.gif/);
+  assert.ok((validateListingPhotos(files) ?? "").includes("unsupported.gif"));
 });
