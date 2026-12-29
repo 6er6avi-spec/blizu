@@ -10,6 +10,7 @@ export type ListingEditFields = {
   serviceCities: string[];
   price: number | null;
   negotiablePrice: boolean;
+  exchange: boolean;
   unit: string;
   telegram: string;
   viber: string;

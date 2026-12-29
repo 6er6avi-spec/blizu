@@ -142,7 +142,10 @@ const translated = `
 Все заявки|All requests|Svi zahtjevi
 Открыта|Open|Otvoren
 По договорённости|Negotiable|Po dogovoru
-Договорная цена|Negotiable price|Cijena po dogovoru
+Бесплатно|Free|Besplatno
+Обмен|Exchange|Razmjena
+Цена или условия|Price or terms|Cijena ili uslovi
+Указать цену|Set a price|Navedi cijenu
 отклик|reply|ponuda
 отклика|replies|ponude
 откликов|replies|ponuda

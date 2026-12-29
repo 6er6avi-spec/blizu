@@ -178,8 +178,8 @@ function mount(path = "/") {
     </MemoryRouter>,
   );
 }
-async function cards() {
-  await waitFor(() => assert.equal(screen.getAllByRole("article").length, 12));
+async function cards(count = 12) {
+  await waitFor(() => assert.equal(screen.getAllByRole("article").length, count));
   return screen.getAllByRole("article");
 }
 function header() {
@@ -1275,6 +1275,33 @@ test("an arbiter can open the listings tab and publish from the header", async (
   await screen.findByRole("heading", { level: 1, name: title });
   const { listings } = (await agent.get("/api/dashboard").expect(200)).body;
   assert.ok(listings.some((item: { title: string }) => item.title === title));
+});
+
+test("a listing can be offered for exchange and found with the filter", async () => {
+  await agent.post("/api/auth/demo").send({ role: "arbiter" }).expect(200);
+  mount("/dashboard?tab=listings");
+  await screen.findByRole("region", { name: "Мои объявления" });
+  fireEvent.click(header().getByRole("button", { name: "Добавить объявление" }));
+  const form = within(screen.getByRole("dialog", { name: "Ваше предложение" }));
+  const title = "Велосипед в обмен на самокат";
+  fireEvent.change(form.getByLabelText("Название предложения"), { target: { value: title } });
+  fireEvent.change(form.getByLabelText("Расскажите о своём предложении"), {
+    target: { value: "Меняю исправный велосипед на взрослый самокат." },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("radio", { name: "Обмен" }));
+  assert.equal(form.queryByLabelText("Стоимость от, €"), null);
+  fireEvent.click(form.getByRole("button", { name: "Опубликовать предложение" }));
+  await screen.findByRole("heading", { level: 1, name: title });
+  assert.ok(screen.getAllByText("Обмен").length);
+
+  cleanup();
+  mount("/?exchange=1");
+  const items = await cards(1);
+  assert.deepEqual(items.map((item) => within(item).getByRole("heading").textContent), [title]);
+  assert.ok(within(items[0]).getByText("Обмен"));
+  assert.equal(within(items[0]).queryByText(/€/), null);
 });
 
 test("a registered author can edit a listing from its primary action", async () => {

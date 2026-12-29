@@ -503,6 +503,58 @@ test("providers can publish and edit listings with a negotiable price", async ()
   }
 });
 
+test("free and exchange listings are published, edited and found by the filter", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const guest = request(f.app);
+    const base = {
+      title: "Кроссовки, размер 42",
+      description: "Почти новые, носили один сезон. Заберите в центре.",
+      category: "goods",
+      city: "Бар",
+      unit: "товар",
+    };
+    const publish = async (fields: object) =>
+      (await provider.post("/api/listings").send({ ...base, ...fields }).expect(201)).body.id as string;
+    const free = await publish({ price: 0 });
+    const exchange = await publish({ price: null, exchange: true });
+    const negotiable = await publish({ price: null, negotiablePrice: true });
+    const paid = await publish({ price: 20 });
+    await provider.post("/api/listings").send({ ...base, price: -1 }).expect(400);
+    await provider.post("/api/listings")
+      .send({ ...base, price: null, exchange: true, negotiablePrice: true }).expect(400);
+
+    const own = [free, exchange, negotiable, paid];
+    const found = async (query: string) =>
+      ((await guest.get(`/api/listings?limit=100&${query}`).expect(200)).body.items as { id: string }[])
+        .map(({ id }) => id).filter((id) => own.includes(id));
+    assert.deepEqual(await found("free=1"), [free]);
+    assert.deepEqual(await found("exchange=1"), [exchange]);
+    assert.deepEqual((await found("free=1&exchange=1")).sort(), [free, exchange].sort());
+    // Обмен и договорная цена не попадают в диапазон цен и при сортировке идут после сумм.
+    assert.deepEqual((await found("maxPrice=50")).sort(), [free, paid].sort());
+    assert.deepEqual(await found("minPrice=1"), [paid]);
+    assert.deepEqual((await found("sort=price")).slice(0, 2), [free, paid]);
+    assert.deepEqual((await found("sort=price_desc")).slice(0, 2), [paid, free]);
+
+    const path = `/api/listings/${exchange}`;
+    assert.equal((await guest.get(path).expect(200)).body.item.exchange, true);
+    const { id: _id, imported: _imported, ...editor } = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(editor.exchange, true);
+    assert.equal(editor.price, null);
+    await provider.patch(path).send({ ...editor, negotiablePrice: true }).expect(400);
+    await provider.patch(path).send({ ...editor, price: 0, exchange: false }).expect(200);
+    assert.deepEqual((await found("free=1")).sort(), [free, exchange].sort());
+    assert.deepEqual(await found("exchange=1"), []);
+
+    const saved = (await provider.get(`/api/listings/${free}/edit`).expect(200)).body;
+    assert.equal(saved.price, 0);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("Ollama chat works for guests, answers greetings locally and streams model text", async () => {
   const disabled = fixture();
   try {

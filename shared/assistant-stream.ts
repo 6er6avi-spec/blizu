@@ -49,6 +49,7 @@ export type ChatAction =
         title: string;
         city: string;
         price: number | null;
+        priceLabel?: string;
       }[];
     }
   | DraftAction;

@@ -7,6 +7,7 @@ import {
   type ListingEditorData,
   type ListingUpdate,
 } from "../shared/listing-edit.js";
+import { listingPriceType, priceTypeLabel } from "../shared/listing-price.js";
 import type { Listing } from "../shared/types.js";
 import type { Store } from "./db.js";
 import { HttpError } from "./errors.js";
@@ -35,6 +36,7 @@ type EditRow = Pick<
   imported: number;
   priceKnown: number;
   negotiablePrice: number;
+  exchange: number;
   telegram: string;
   viber: string;
 };
@@ -42,7 +44,7 @@ type EditRow = Pick<
 export function createListingEditor(store: Store, uploadDir: string) {
   function editable(id: string, actorId: string) {
     const row = store.get<EditRow>(
-      `SELECT l.id,l.providerId,l.title,l.description,l.category,l.city,l.price,l.negotiablePrice,l.unit,l.image,
+      `SELECT l.id,l.providerId,l.title,l.description,l.category,l.city,l.price,l.negotiablePrice,l.exchange,l.unit,l.image,
         COALESCE(e.revision,0) revision,COALESCE(e.photos,s.photos,'[]') photos,
         s.listingId IS NOT NULL imported,COALESCE(s.priceKnown,1) priceKnown,
         CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,COALESCE(c.telegram,'') telegram,COALESCE(c.viber,'') viber
@@ -64,14 +66,15 @@ export function createListingEditor(store: Store, uploadDir: string) {
   }
 
   function read(id: string, actorId: string): ListingEditorData {
-    const { providerId, image, photos, imported, priceKnown, price, negotiablePrice, serviceCities, ...fields } =
+    const { providerId, image, photos, imported, priceKnown, price, negotiablePrice, exchange, serviceCities, ...fields } =
       editable(id, actorId);
     return {
       ...fields,
       serviceAreaType: JSON.parse(serviceCities).length === 12 ? "country" : JSON.parse(serviceCities).every((city: string) => COASTAL_CITIES.includes(city as never)) && JSON.parse(serviceCities).length === COASTAL_CITIES.length ? "coast" : "selected",
       serviceCities: JSON.parse(serviceCities) as string[],
-      price: priceKnown && !negotiablePrice ? price : null,
+      price: priceKnown && !negotiablePrice && !exchange ? price : null,
       negotiablePrice: Boolean(negotiablePrice),
+      exchange: Boolean(exchange),
       photos: JSON.parse(photos) as string[],
       imported: Boolean(imported),
     };
@@ -120,7 +123,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
   ) {
     const current = editable(id, actorId);
     enforceRevision(current, input.revision);
-    if (input.price === null && !current.imported && !input.negotiablePrice)
+    if (input.price === null && !current.imported && !input.negotiablePrice && !input.exchange)
       throw new HttpError(400, "Укажите цену объявления.");
     const original = JSON.parse(current.photos) as string[];
     const keep = input.photos.flatMap((photo) => "keep" in photo ? [photo.keep] : []);
@@ -156,8 +159,8 @@ export function createListingEditor(store: Store, uploadDir: string) {
         const latest = editable(id, actorId);
         enforceRevision(latest, input.revision);
         store.run(
-          "UPDATE listings SET title=?, description=?, category=?, city=?, price=?, negotiablePrice=?, unit=?, image=? WHERE id=?",
-          input.title, input.description, input.category, serviceCities[0] ?? input.city, input.price ?? 0, Number(input.negotiablePrice), input.unit, image, id,
+          "UPDATE listings SET title=?, description=?, category=?, city=?, price=?, negotiablePrice=?, exchange=?, unit=?, image=? WHERE id=?",
+          input.title, input.description, input.category, serviceCities[0] ?? input.city, input.exchange ? 0 : (input.price ?? 0), Number(input.negotiablePrice), Number(input.exchange), input.unit, image, id,
         );
         store.run("DELETE FROM listing_service_cities WHERE listingId=?", id);
         for (const serviceCity of serviceCities)
@@ -174,12 +177,12 @@ export function createListingEditor(store: Store, uploadDir: string) {
             id, input.telegram, input.viber,
           );
         } else store.run("DELETE FROM listing_contacts WHERE listingId=?", id);
-        if (current.imported && (input.price !== (current.priceKnown ? current.price : null) || Boolean(input.negotiablePrice) !== Boolean(current.negotiablePrice))) {
-          const label = input.negotiablePrice ? "По договорённости" : input.price === null ? "Цена не указана"
-            : input.price === 0 ? "Бесплатно" : formatPrice.format(input.price);
+        if (current.imported && (input.price !== (current.priceKnown ? current.price : null) || input.negotiablePrice !== Boolean(current.negotiablePrice) || input.exchange !== Boolean(current.exchange))) {
+          const label = priceTypeLabel[listingPriceType(input)]
+            ?? (input.price === null ? "Цена не указана" : formatPrice.format(input.price));
           store.run(
             "UPDATE listing_sources SET priceKnown=?, priceLabel=? WHERE listingId=?",
-            Number(input.price !== null && !input.negotiablePrice), label, id,
+            Number(input.price !== null && !input.negotiablePrice && !input.exchange), label, id,
           );
         }
         if (actorId !== current.providerId) {

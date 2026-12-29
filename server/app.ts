@@ -93,6 +93,13 @@ const cityList = z
   .optional();
 const text = (min = 1, max = 3000) => z.string().trim().min(min).max(max);
 const money = z.number().finite().positive().max(1000000);
+// Цена 0 означает «Бесплатно».
+const listingPrice = z.number().finite().min(0).max(1000000);
+const singlePriceType = (value: { negotiablePrice: boolean; exchange: boolean }) =>
+  !(value.negotiablePrice && value.exchange);
+const singlePriceTypeError = { message: "Выберите что-то одно: договорную цену или обмен." };
+// Объявления, у которых есть точная цена, в том числе 0.
+const exactPrice = `l.negotiablePrice=0 AND l.exchange=0 AND NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)`;
 const telegramUsername = z
   .string()
   .trim()
@@ -131,14 +138,15 @@ const listingFields = z.object({
 const listingUpdate = listingFields.extend({
   title: text(1, 120),
   description: text(1, 5000),
-  price: z.number().min(0).max(1000000).nullable(),
+  price: listingPrice.nullable(),
   negotiablePrice: z.boolean().default(false),
+  exchange: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   photos: z.array(z.union([
     z.strictObject({ keep: z.string().min(1).max(300) }),
     z.strictObject({ upload: z.number().int().nonnegative() }),
   ])).max(maxListingPhotos),
-}).strict();
+}).strict().refine(singlePriceType, singlePriceTypeError);
 const accountProfile = z.strictObject({
   name: text(2, 80),
   city,
@@ -1187,6 +1195,8 @@ export function createApp(options: AppOptions = {}) {
         maxPrice: z.coerce.number().min(0).max(1000000).optional(),
         minRating: z.coerce.number().min(0).max(5).optional(),
         verified: z.enum(["1"]).optional(),
+        free: z.enum(["1"]).optional(),
+        exchange: z.enum(["1"]).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(60),
         offset: z.coerce.number().int().min(0).max(100000).default(0),
       })
@@ -1234,18 +1244,12 @@ export function createApp(options: AppOptions = {}) {
       params.push(search);
     }
     if (input.minPrice !== undefined) {
-      where.push("l.negotiablePrice=0");
-      where.push(
-        "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
-      );
+      where.push(exactPrice);
       where.push("l.price>=?");
       params.push(input.minPrice);
     }
     if (input.maxPrice !== undefined) {
-      where.push("l.negotiablePrice=0");
-      where.push(
-        "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
-      );
+      where.push(exactPrice);
       where.push("l.price<=?");
       params.push(input.maxPrice);
     }
@@ -1254,6 +1258,11 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.minRating);
     }
     if (input.verified) where.push("u.verified=1");
+    const withoutPayment = [
+      ...(input.free ? [`(l.price=0 AND ${exactPrice})`] : []),
+      ...(input.exchange ? ["l.exchange=1"] : []),
+    ];
+    if (withoutPayment.length) where.push(`(${withoutPayment.join(" OR ")})`);
     const total =
       store.get<{ count: number }>(
         `SELECT COUNT(*) AS count FROM listings l JOIN users u ON u.id=l.providerId WHERE ${where.join(" AND ")}`,
@@ -1263,9 +1272,9 @@ export function createApp(options: AppOptions = {}) {
     const relevance = titleSearch ? "catalog_match(l.title,?) DESC," : "";
     const ordering =
       input.sort === "price"
-        ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
+        ? "(l.negotiablePrice OR l.exchange) ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
         : input.sort === "price_desc"
-          ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
+          ? "(l.negotiablePrice OR l.exchange) ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
           : input.sort === "newest"
             ? "l.createdAt DESC,COALESCE((SELECT ls.messageId FROM listing_sources ls WHERE ls.listingId=l.id),0) DESC,l.id ASC"
             : input.sort === "rating"
@@ -1290,6 +1299,7 @@ export function createApp(options: AppOptions = {}) {
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
         negotiablePrice: Boolean(l.negotiablePrice),
+        exchange: Boolean(l.exchange),
       }));
     return { items: attachListingSources(store, items), total };
   }
@@ -1344,6 +1354,7 @@ export function createApp(options: AppOptions = {}) {
           serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
           providerVerified: Boolean(item.providerVerified),
           negotiablePrice: Boolean(item.negotiablePrice),
+        exchange: Boolean(item.exchange),
           ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
@@ -1417,6 +1428,7 @@ export function createApp(options: AppOptions = {}) {
         serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
         providerVerified: Boolean(item.providerVerified),
         negotiablePrice: Boolean(item.negotiablePrice),
+        exchange: Boolean(item.exchange),
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
@@ -1478,8 +1490,9 @@ export function createApp(options: AppOptions = {}) {
       }
       const input = listingFields
         .extend({
-          price: money.nullable(),
+          price: listingPrice.nullable(),
           negotiablePrice: z.boolean().default(false),
+          exchange: z.boolean().default(false),
           image: z
             .enum([
               "repair",
@@ -1493,8 +1506,9 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
-        .refine((value) => value.negotiablePrice || value.price !== null, {
-          message: "Укажите цену объявления или выберите договорную цену.",
+        .refine(singlePriceType, singlePriceTypeError)
+        .refine((value) => value.negotiablePrice || value.exchange || value.price !== null, {
+          message: "Укажите цену или выберите «По договорённости», «Бесплатно» или «Обмен».",
         })
         .parse(body);
       const id = randomUUID();
@@ -1503,15 +1517,16 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(413, "Общий размер фотографий превышает 5 МБ.");
       store.transaction(() => {
         store.run(
-          "INSERT INTO listings (id,providerId,title,description,category,city,price,negotiablePrice,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO listings (id,providerId,title,description,category,city,price,negotiablePrice,exchange,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
           id,
           req.user!.id,
           input.title,
           input.description,
           input.category,
           expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
-          input.price ?? 0,
+          input.exchange ? 0 : (input.price ?? 0),
           Number(input.negotiablePrice),
+          Number(input.exchange),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
@@ -1569,6 +1584,7 @@ export function createApp(options: AppOptions = {}) {
             serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
             providerVerified: Boolean(l.providerVerified),
             negotiablePrice: Boolean(l.negotiablePrice),
+        exchange: Boolean(l.exchange),
           })),
       ),
     }),
@@ -1929,6 +1945,7 @@ export function createApp(options: AppOptions = {}) {
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
           negotiablePrice: !!l.negotiablePrice,
+          exchange: !!l.exchange,
         }))),
       incidents:
         u.role === "arbiter"
