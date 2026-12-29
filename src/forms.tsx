@@ -441,7 +441,7 @@ export function AuthModal({
           </button>
         </div>
       )}
-      {!emailCodeMode && mode === "login" && <AuthProviders mode="login" onSuccess={onSuccess} />}
+      {!emailCodeMode && mode === "login" && <AuthProviders mode="login" onSuccess={onSuccess} onBlocked={applyBlocked} />}
       {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
