@@ -1487,6 +1487,7 @@ export function createApp(options: AppOptions = {}) {
               "auto",
               "wellness",
               "business",
+              "education",
               "market",
               "delivery",
               "home",

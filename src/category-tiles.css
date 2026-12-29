@@ -1,7 +1,7 @@
 .discover-page .category-tiles--illustrated {
   --tile-color: #dbe9e0;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 8px;
   overflow: visible;
 }
@@ -40,6 +40,9 @@
 }
 .category-tiles--illustrated > [data-category="business"] {
   --tile-color: #e1ecea;
+}
+.category-tiles--illustrated > [data-category="education"] {
+  --tile-color: #e6e3ee;
 }
 .category-tiles--illustrated > [data-category="goods"] {
   --tile-color: #e9ebdc;
@@ -110,7 +113,7 @@
 
 @media (max-width: 1080px) {
   .discover-page .category-tiles--illustrated {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
