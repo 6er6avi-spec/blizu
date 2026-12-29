@@ -72,6 +72,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "report.resolved": "Жалоба рассмотрена",
   "report.dismissed": "Жалоба отклонена",
   "appeal.resolved": "Апелляция рассмотрена",
+  "appeal.dismissed": "Апелляция отклонена",
   "operator.provision": "Создан доступ оператора",
   "operator.grant": "Выдан доступ оператора",
   "operator.revoke": "Отозван доступ оператора",
