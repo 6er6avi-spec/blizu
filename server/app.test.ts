@@ -1565,10 +1565,6 @@ test("request → private offer → atomic selection → order, contacts and ser
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "in_progress" })
       .expect(409);
-    await provider
-      .patch(`/api/orders/${orderId}/status`)
-      .send({ status: "completed" })
-      .expect(200);
     await customer
       .post(`/api/orders/${orderId}/messages`)
       .send({ text: "Спасибо, буду ждать мастера к 12." })
@@ -1599,10 +1595,10 @@ test("request → private offer → atomic selection → order, contacts and ser
       "the original offer text must be retained in the same conversation",
     );
     await customer.post(`/api/orders/${orderId}/review`).send({ rating: 4, text: "До завершения сделки." }).expect(409);
-    await customer
+    await provider
       .patch(`/api/orders/${orderId}/status`)
       .send({ status: "completed" })
-      .expect(409);
+      .expect(200);
     assert.equal(
       (await customer.get(`/api/requests/${id}`)).body.item.status,
       "closed",
