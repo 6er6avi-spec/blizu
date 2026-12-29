@@ -93,6 +93,7 @@ export default function App() {
   const navigate = useNavigate();
   const [authOpen, setAuthOpen] = useState(false);
   const [googleEmailExists, setGoogleEmailExists] = useState(false);
+  const [googleAccountBlocked, setGoogleAccountBlocked] = useState(false);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [create, setCreate] = useState<{
     kind: CreateKind;
@@ -332,6 +333,10 @@ export default function App() {
       toast(tr("Способ входа успешно подключён."), "success");
     if (authError === "google_email_exists") {
       setGoogleEmailExists(true);
+      setAuthOpen(true);
+    }
+    if (authError === "account_blocked") {
+      setGoogleAccountBlocked(true);
       setAuthOpen(true);
     }
     params.delete("auth");
@@ -820,14 +825,17 @@ export default function App() {
         <AuthModal
           demo={!!meta?.demo}
           googleEmailExists={googleEmailExists}
+          googleAccountBlocked={googleAccountBlocked}
           onClose={() => {
             setAuthOpen(false);
             setGoogleEmailExists(false);
+            setGoogleAccountBlocked(false);
             intent.current = null;
           }}
           onSuccess={() => {
             setAuthOpen(false);
             setGoogleEmailExists(false);
+            setGoogleAccountBlocked(false);
             intent.current?.();
             intent.current = null;
           }}

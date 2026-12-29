@@ -5,9 +5,9 @@ import { Field, FormError } from "./ui";
 import { TelegramLoginWidget } from "./TelegramLoginWidget";
 
 type Provider = "whatsapp" | "viber" | "apple";
-type Props = { mode: "login" | "profile"; onSuccess?: () => void };
+type Props = { mode: "login" | "profile"; onSuccess?: () => void; onBlocked?: (result: { blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }) => void };
 
-export function AuthProviders({ mode, onSuccess }: Props) {
+export function AuthProviders({ mode, onSuccess, onBlocked }: Props) {
   const tr = useUiText();
   const toast = useToast();
   const client = useQueryClient();
@@ -91,7 +91,7 @@ export function AuthProviders({ mode, onSuccess }: Props) {
         </div>
         <div className="auth-provider-item">
           <strong>Telegram</strong>
-          {providers.data?.telegram && providers.data.telegramBotUsername ? mode === "login" ? <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} onSuccess={onSuccess ?? (() => {})} /> : active.includes("telegram") ? <span>{tr("Вход через Telegram включён")}</span> : <TelegramLoginWidget linking botUsername={providers.data.telegramBotUsername} onSuccess={() => { for (const key of ["auth-identities", "telegram-chat-link"]) void client.invalidateQueries({ queryKey: [key] }); toast(tr("Способ входа успешно подключён."), "success"); }} /> : <span>{tr("Недоступно")}</span>}
+          {providers.data?.telegram && providers.data.telegramBotUsername ? mode === "login" ? <TelegramLoginWidget botUsername={providers.data.telegramBotUsername} onSuccess={onSuccess ?? (() => {})} onBlocked={onBlocked} /> : active.includes("telegram") ? <span>{tr("Вход через Telegram включён")}</span> : <TelegramLoginWidget linking botUsername={providers.data.telegramBotUsername} onSuccess={() => { for (const key of ["auth-identities", "telegram-chat-link"]) void client.invalidateQueries({ queryKey: [key] }); toast(tr("Способ входа успешно подключён."), "success"); }} /> : <span>{tr("Недоступно")}</span>}
         </div>
         {items.map((item) => <div className="auth-provider-item" key={item.id}>
           <strong>{item.label}</strong>

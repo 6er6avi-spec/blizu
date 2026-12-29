@@ -394,6 +394,40 @@ export function createApp(options: AppOptions = {}) {
       charterAccepted: hasAcceptedCharter(userId),
     };
   }
+  function startAppealSession(res: Response, userId: string) {
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      userId,
+    );
+    if (!restriction) throw new HttpError(409, "Для этого аккаунта апелляция не требуется.");
+    const token = randomBytes(32).toString("hex");
+    store.run("DELETE FROM sessions WHERE expiresAt<?", now());
+    store.run(
+      "INSERT INTO sessions VALUES (?,?,?)",
+      digest(token),
+      userId,
+      new Date(Date.now() + 15 * 60_000).toISOString(),
+    );
+    res.cookie("blizu_session", token, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 15 * 60_000,
+      path: "/",
+    });
+    return restriction.reason;
+  }
+  function getAppealSessionUser(req: AuthRequest) {
+    const token = req.cookies.blizu_session;
+    if (typeof token !== "string") return null;
+    return store.get<User>(
+      `SELECT u.* FROM sessions s
+       JOIN users u ON u.id=s.userId
+       WHERE s.token=? AND s.expiresAt>?`,
+      digest(token),
+      now(),
+    );
+  }
   function accessibleOrder(id: string, user: User): Order {
     const order = store.get<Order>(`${ordersSelect} WHERE o.id=?`, id);
     if (!order) throw new HttpError(404, "Заказ не найден.");
@@ -571,7 +605,9 @@ export function createApp(options: AppOptions = {}) {
       await addTelegramToAccount(pending.userId, identity);
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
-    await signInWithTelegram(res, identity);
+    const result = await signInWithTelegram(res, identity);
+    if ("blocked" in result && result.blocked)
+      return res.redirect(appOrigin + "/?auth_error=account_blocked");
     res.redirect(appOrigin);
   });
   // Adds Telegram as one more way to sign in to an existing account.
@@ -606,7 +642,16 @@ export function createApp(options: AppOptions = {}) {
     );
     if (linked) {
       void linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
-      return startSession(res, linked.userId);
+      const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", linked.userId);
+      if (restriction) {
+        const reason = startAppealSession(res, linked.userId);
+        const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
+          "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
+          linked.userId, linked.userId,
+        );
+        return { blocked: true, reason, appeal };
+      }
+      return { user: startSession(res, linked.userId) };
     }
     const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
     const existingEmail = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", email);
@@ -635,7 +680,7 @@ export function createApp(options: AppOptions = {}) {
       );
     });
     void linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
-    return startSession(res, id);
+    return { user: startSession(res, id) };
   }
   const telegramLoginToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
   const telegramLoginExpired = "Ссылка для входа устарела или уже использована. Начните вход заново.";
@@ -661,8 +706,8 @@ export function createApp(options: AppOptions = {}) {
       await addTelegramToAccount(confirmed.linkUserId, confirmed.identity);
       return res.json({ user: req.user });
     }
-    const user = await signInWithTelegram(res, confirmed.identity);
-    res.json({ user });
+    const result = await signInWithTelegram(res, confirmed.identity);
+    res.json(result);
   });
   function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -779,6 +824,11 @@ export function createApp(options: AppOptions = {}) {
       return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
     }
     if (linked) {
+      const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", linked.userId);
+      if (restriction) {
+        startAppealSession(res, linked.userId);
+        return res.redirect(appOrigin + "/?auth_error=account_blocked");
+      }
       startSession(res, linked.userId);
       return res.redirect(appOrigin);
     }
@@ -1038,6 +1088,15 @@ export function createApp(options: AppOptions = {}) {
       }
     });
     if (!user) throw new HttpError(500, "Не удалось создать аккаунт.");
+    const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", user.id);
+    if (restriction) {
+      const reason = startAppealSession(res, user.id);
+      const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
+        "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
+        user.id, user.id,
+      );
+      return res.json({ blocked: true, reason, appeal });
+    }
     res.json({ user: startSession(res, user.id) });
   });
   app.post("/api/profile/password", authLimiter, requireUser, async (req: AuthRequest, res) => {
@@ -1047,65 +1106,50 @@ export function createApp(options: AppOptions = {}) {
     res.json({ ok: true });
   });
   app.post("/api/auth/appeals/status", authLimiter, async (req, res) => {
-    const input = z.object({
-      email: z.email().max(254).transform((value) => value.toLowerCase()),
-      password: z.string().min(1).max(128),
-    }).strict().parse(req.body);
-    const user = store.get<User & { password: string }>(
-      "SELECT * FROM users WHERE email=?",
-      input.email,
-    );
-    const valid = await passwordMatches(
-      input.password,
-      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
-    );
-    if (!user || !valid)
-      throw new HttpError(401, "Неверный email или пароль.");
-    const restriction = store.get<{ reason: string }>(
-      "SELECT reason FROM account_restrictions WHERE userId=?",
-      user.id,
-    );
+    let userId = getAppealSessionUser(req)?.id;
+    if (!userId) {
+      const input = z.object({
+        email: z.email().max(254).transform((value) => value.toLowerCase()),
+        password: z.string().min(1).max(128),
+      }).strict().parse(req.body);
+      const user = store.get<User & { password: string }>("SELECT * FROM users WHERE email=?", input.email);
+      const valid = await passwordMatches(input.password, user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`);
+      if (!user || !valid) throw new HttpError(401, "Неверный email или пароль.");
+      userId = user.id;
+    }
+    const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", userId);
     const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
       "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
-      user.id,
-      user.id,
+      userId, userId,
     );
     res.json({ blocked: !!restriction, reason: restriction?.reason ?? "", appeal: appeal ?? null });
   });
   app.post("/api/auth/appeals", authLimiter, async (req, res) => {
     const input = z.object({
-      email: z.email().max(254).transform((value) => value.toLowerCase()),
-      password: z.string().min(1).max(128),
       description: text(10, 2000),
+      email: z.email().max(254).transform((value) => value.toLowerCase()).optional(),
+      password: z.string().min(1).max(128).optional(),
     }).strict().parse(req.body);
-    const user = store.get<User & { password: string }>(
-      "SELECT * FROM users WHERE email=?",
-      input.email,
-    );
-    const valid = await passwordMatches(
-      input.password,
-      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
-    );
-    if (!user || !valid)
-      throw new HttpError(401, "Неверный email или пароль.");
-    const restriction = store.get<{ reason: string }>(
-      "SELECT reason FROM account_restrictions WHERE userId=?",
-      user.id,
-    );
-    if (!restriction)
-      throw new HttpError(409, "Для этого аккаунта апелляция не требуется.");
+    let userId = getAppealSessionUser(req)?.id;
+    if (!userId && input.email && input.password) {
+      const user = store.get<User & { password: string }>("SELECT * FROM users WHERE email=?", input.email);
+      const valid = await passwordMatches(input.password, user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`);
+      if (!user || !valid) throw new HttpError(401, "Неверный email или пароль.");
+      userId = user.id;
+    }
+    if (!userId) throw new HttpError(401, "Подтвердите вход через email, Google или Telegram.");
+    const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", userId);
+    if (!restriction) throw new HttpError(409, "Для этого аккаунта апелляция не требуется.");
     const existing = store.get<{ id: string }>(
       "SELECT id FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' AND status='open'",
-      user.id,
-      user.id,
+      userId, userId,
     );
-    if (existing)
-      throw new HttpError(409, "Ваша апелляция уже отправлена. Дождитесь ответа оператора.");
+    if (existing) throw new HttpError(409, "Ваша апелляция уже отправлена. Дождитесь ответа оператора.");
     const id = randomUUID();
     store.transaction(() => {
       store.run(
         "INSERT INTO reports (id,targetType,targetId,reporterId,category,description,createdAt,updatedAt) VALUES (?,'user',?,?,'appeal',?,?,?)",
-        id, user.id, user.id, input.description, now(), now(),
+        id, userId, userId, input.description, now(), now(),
       );
       for (const operator of store.all<{ userId: string }>(
         "SELECT userId FROM operator_access WHERE userId NOT IN (SELECT userId FROM account_restrictions)",

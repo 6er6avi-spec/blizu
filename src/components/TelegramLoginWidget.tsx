@@ -34,10 +34,12 @@ function NumberLogin({ botUsername, authUrl }: { botUsername: string; authUrl: s
 export function TelegramLoginWidget({
   botUsername,
   onSuccess,
+  onBlocked,
   linking = false,
 }: {
   botUsername: string;
   onSuccess: () => void;
+  onBlocked?: (result: { blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }) => void;
   // Adds Telegram to the account that is already signed in.
   linking?: boolean;
 }) {
@@ -88,6 +90,7 @@ export function TelegramLoginWidget({
             appOpened.current = true;
           }}
           onSuccess={onSuccess}
+          onBlocked={onBlocked}
           onNoApp={() => {
             appOpened.current = false;
             if (Date.now() - preparedAt.current > REFRESH_MS) void prepare();

@@ -358,8 +358,8 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   demoLogin: (role: string) => Promise<void>;
-  emailCodeLogin: (email: string, code: string) => Promise<void>;
-  telegramAppLogin: (proof: { token: string } | { code: string }) => Promise<void>;
+  emailCodeLogin: (email: string, code: string) => Promise<{ blocked: true; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null } | void>;
+  telegramAppLogin: (proof: { token: string } | { code: string }) => Promise<{ blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null } | void>;
   // Picks up a login finished in another tab; false if there was none.
   resume: () => Promise<boolean>;
   logout: () => Promise<void>;
@@ -391,8 +391,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
-        emailCodeLogin: (email, code) => setAuth("/auth/email/verify", { email, code }),
-        telegramAppLogin: (proof) => setAuth("/auth/telegram/app/finish", proof),
+        emailCodeLogin: async (email, code) => {
+          const result = await api<{ user?: User; blocked?: boolean; reason?: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }>("/auth/email/verify", { method: "POST", body: json({ email, code }) });
+          if (result.blocked) return { blocked: true, reason: result.reason ?? "", appeal: result.appeal ?? null };
+          if (result.user) await adopt({ user: result.user });
+        },
+        telegramAppLogin: async (proof) => {
+          const result = await api<{ user?: User; blocked?: boolean; reason?: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }>("/auth/telegram/app/finish", { method: "POST", body: json(proof) });
+          if (result.blocked) return { blocked: true, reason: result.reason ?? "", appeal: result.appeal ?? null };
+          if (result.user) await adopt({ user: result.user });
+        },
         resume: async () => {
           const { user } = await api<{ user: User | null }>("/auth/me");
           if (user) await adopt({ user });

@@ -17,6 +17,7 @@ export function TelegramAppLogin({
   linking,
   onOpen,
   onSuccess,
+  onBlocked,
   onNoApp,
   children,
 }: {
@@ -24,6 +25,7 @@ export function TelegramAppLogin({
   linking: boolean;
   onOpen: () => void;
   onSuccess: () => void;
+  onBlocked?: (result: { blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }) => void;
   onNoApp: () => void;
   // The login by phone number, once it was asked for.
   children?: ReactNode;
@@ -46,6 +48,12 @@ export function TelegramAppLogin({
       done.then((ok) => {
         if (ok && active) onSuccess();
       }, () => {});
+      if (!linking) {
+        api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", { method: "POST", body: json({}) })
+          .then((status) => {
+            if (active && status.blocked) onBlocked?.({ blocked: true, reason: status.reason, appeal: status.appeal });
+          }, () => {});
+      }
     };
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
@@ -79,7 +87,14 @@ export function TelegramAppLogin({
             try {
               // Linking keeps the same user, so the rest of the profile stays as it is.
               if (linking) await api("/auth/telegram/app/finish", { method: "POST", body: json({ code }) });
-              else await auth.telegramAppLogin({ code });
+              else {
+                const result = await auth.telegramAppLogin({ code });
+                if (result?.blocked) {
+                  onBlocked?.(result);
+                  setPending(false);
+                  return;
+                }
+              }
               onSuccess();
             } catch (e) {
               setError((e as Error).message);

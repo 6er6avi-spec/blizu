@@ -248,3 +248,30 @@ test("PM-86: the table made before linking gets the new column", () => {
   assert.ok(store.all<{ name: string }>("PRAGMA table_info(telegram_login_requests)").some((column) => column.name === "userId"));
   store.db.close();
 });
+
+
+test("blocked Telegram account receives appeal-only session after bot verification", () =>
+  withBot(async ({ app, store, begin, pressStart }) => {
+    const reason = "Проверено командой: обнаружено нарушение правил сервиса.";
+    const operator = request.agent(app);
+    await operator.post("/api/auth/demo").send({ role: "operator" }).expect(200);
+    await operator.patch("/api/operator/users/demo-customer")
+      .send({ action: "block", reason }).expect(200);
+    store.run(
+      "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram','777099','demo-customer',?)",
+      new Date().toISOString(),
+    );
+    const browser = request.agent(app);
+    const proof = (await pressStart(await begin(browser), 777099))!;
+    const result = await browser.post("/api/auth/telegram/app/finish")
+      .send({ token: proof.token }).expect(200);
+    assert.equal(result.body.blocked, true);
+    assert.equal(result.body.reason, reason);
+    assert.equal((await browser.post("/api/auth/appeals/status").send({}).expect(200)).body.blocked, true);
+    await browser.post("/api/auth/appeals").send({
+      description: "Прошу повторно проверить блокировку моего аккаунта.",
+    }).expect(201);
+    const me = await browser.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user, null, "appeal cookie must not authenticate regular APIs");
+    await browser.get("/api/dashboard").expect(401);
+  }));
