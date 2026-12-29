@@ -623,6 +623,7 @@ export function CreateModal({
     queryFn: () => api<{ listingAiEnabled?: boolean }>("/meta"),
   });
   const listingForm = useRef<HTMLFormElement>(null);
+  const descriptionTextarea = useRef<HTMLTextAreaElement>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -857,6 +858,7 @@ export function CreateModal({
           }
         >
           <textarea
+            ref={descriptionTextarea}
             name="description"
             defaultValue={
               draft.description ??
@@ -877,6 +879,7 @@ export function CreateModal({
         {kind === "listing" && (
           <div className="form-stack">
             {aiStatus.data?.listingAiEnabled ? (
+              <>
               <button
                 type="button"
                 className="button secondary full"
@@ -895,11 +898,9 @@ export function CreateModal({
                   setAiBusy(true);
                   setAiError("");
                   try {
-                    let serviceArea = String(values.city ?? user?.city ?? "Будва");
-                    try {
-                      const cities = JSON.parse(String(values.serviceCities ?? "[]"));
-                      if (Array.isArray(cities) && cities.length) serviceArea = cities.join(", ");
-                    } catch {}
+                    // The service-area step comes after the AI description step.
+                    // For a new listing, never infer its city from profile/default form values.
+                    const serviceArea = String(preset?.city ?? "").trim();
                     const response = await api<{ description: string }>("/listings/ai-description", {
                       method: "POST",
                       body: json({
@@ -916,6 +917,7 @@ export function CreateModal({
                     if (description.length < 20) {
                       throw new Error(tr("ИИ не смог подготовить описание. Добавьте подробности вручную."));
                     }
+                    if (descriptionTextarea.current) descriptionTextarea.current.value = description;
                     const next = { ...drafts, listing: { ...values, description } };
                     setDrafts(next);
                     try {
@@ -931,6 +933,47 @@ export function CreateModal({
               >
                 {aiBusy ? tr("ИИ готовит описание…") : tr("Составить описание с ИИ")}
               </button>
+
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={aiBusy}
+                onClick={async () => {
+                  const currentText = descriptionTextarea.current?.value.trim()
+                    || String(draft.description ?? preset?.description ?? "").trim();
+                  if (currentText.length < 20) {
+                    setAiError(tr("Сначала добавьте текст объявления — не менее 20 символов."));
+                    return;
+                  }
+                  setAiBusy(true);
+                  setAiError("");
+                  try {
+                    const response = await api<{ description: string }>("/listings/ai-improve", {
+                      method: "POST",
+                      body: json({ language, text: currentText }),
+                    });
+                    const improved = response.description.trim();
+                    if (improved.length < 20) {
+                      throw new Error(tr("ИИ не смог улучшить текст. Попробуйте ещё раз."));
+                    }
+                    if (descriptionTextarea.current) descriptionTextarea.current.value = improved;
+                    const formValues: Record<string, string> = {};
+                    for (const [key, value] of new FormData(listingForm.current ?? undefined)) {
+                      formValues[key] = String(value);
+                    }
+                    const next = { ...drafts, listing: { ...draft, ...formValues, description: improved } };
+                    setDrafts(next);
+                    try { sessionStorage.setItem(draftKey, JSON.stringify(next)); } catch {}
+                  } catch (error) {
+                    setAiError((error as Error).message);
+                  } finally {
+                    setAiBusy(false);
+                  }
+                }}
+              >
+                {aiBusy ? tr("ИИ улучшает текст…") : tr("Улучшить объявление с помощью AI")}
+              </button>
+              </>
             ) : (
               <p className="form-hint">
                 {tr("ИИ-помощник пока не подключён на сервере. Можно заполнить описание самостоятельно.")}
