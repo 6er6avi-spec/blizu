@@ -48,6 +48,12 @@ export function TelegramAppLogin({
       done.then((ok) => {
         if (ok && active) onSuccess();
       }, () => {});
+      if (!linking) {
+        api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", { method: "POST", body: json({}) })
+          .then((status) => {
+            if (active && status.blocked) onBlocked?.({ blocked: true, reason: status.reason, appeal: status.appeal });
+          }, () => {});
+      }
     };
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
