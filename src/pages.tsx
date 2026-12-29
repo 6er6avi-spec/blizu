@@ -379,6 +379,10 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
       toast(tr("Исполнитель выбран. Условия сохранены в заказе."));
     },
   });
+  const closeRecruitment = useMutation({
+    mutationFn: () => api(`/requests/${id}/close`, { method: "POST", body: json({}) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["request", id] }); toast(tr("Набор исполнителей закрыт.")); },
+  });
   if (isPending)
     return (
       <div className="page-shell">
@@ -412,6 +416,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 : tr("Заявка закрыта")}
           </span>
           <h1 className="detail-title">{item.title}</h1>
+          <p className="muted small">{tr("Выбрано исполнителей")}: {item.selectedPerformers ?? 0} / {item.requestedPerformers ?? 1}</p>
+          {owner && item.status === "open" && <button className="button secondary" disabled={closeRecruitment.isPending} onClick={() => closeRecruitment.mutate()}>{tr("Закрыть набор досрочно")}</button>}
           <div className="detail-meta">
             <span>
               <MapPin size={15} />
@@ -578,7 +584,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     : already
                       ? tr("Ваш отклик отправлен. Ждём решения заказчика.")
                       : isMarketplaceUser(user.role)
-                        ? tr("По заявке уже выбран исполнитель.")
+                        ? tr("Набор исполнителей закрыт.")
                         : tr("Откликаться могут аккаунты исполнителей.")}
                 </p>
               </div>
