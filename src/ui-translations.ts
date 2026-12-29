@@ -264,6 +264,7 @@ const translated = `
 Отправить отклик|Send a reply|Pošalji ponudu
 Сравните предложения и выберите подходящее.|Compare replies and choose the best fit.|Uporedite ponude i izaberite odgovarajuću.
 Ваш отклик отправлен. Ждём решения заказчика.|Your reply was sent. The customer will review it.|Vaša ponuda je poslata. Naručilac će je pregledati.
+Набор исполнителей закрыт.|This request is no longer taking providers.|Izbor izvršilaca je završen.
 По заявке уже выбран исполнитель.|A provider has already been selected.|Izvršilac je već izabran.
 Откликаться могут аккаунты исполнителей.|Marketplace members can send replies.|Članovi platforme mogu slati ponude.
 Из Telegram|From Telegram|Sa Telegrama

@@ -581,7 +581,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 <p>
                   {owner
                     ? tr("Сравните предложения и выберите подходящее.")
-                    : already
+                    : already && item.status === "open"
                       ? tr("Ваш отклик отправлен. Ждём решения заказчика.")
                       : isMarketplaceUser(user.role)
                         ? tr("Набор исполнителей закрыт.")

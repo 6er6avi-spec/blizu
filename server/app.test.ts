@@ -1579,6 +1579,40 @@ test("a delivery follows the whole route and only its customer confirms receipt"
   }
 });
 
+test("people not chosen learn about it once every performer is selected", async () => {
+  const f = fixture();
+  try {
+    const customer = await login(f.app, "customer"), provider = await login(f.app, "provider");
+    const id = (await customer.post("/api/requests").send({
+      title: "Покрасить забор", description: "Нужно покрасить забор, краска уже куплена.",
+      category: "repair", city: "Бар", budget: 100, kind: "service", requestedPerformers: 2,
+    }).expect(201)).body.id as string;
+    const waiting = (await provider.post(`/api/requests/${id}/offers`).send({
+      price: 50, message: "Готов покрасить в выходные.", eta: "В субботу",
+    }).expect(201)).body.id as string;
+    const waitingUser = f.store.get<{ providerId: string }>("SELECT providerId FROM offers WHERE id=?", waiting)!.providerId;
+    const chosen = f.store.all<{ id: string }>(
+      "SELECT id FROM users WHERE role IN ('customer','provider') AND id NOT LIKE 'source-%' AND id NOT IN (?,(SELECT customerId FROM requests WHERE id=?)) LIMIT 2", waitingUser, id);
+    assert.equal(chosen.length, 2);
+    for (const user of chosen)
+      f.store.run("INSERT INTO offers VALUES (?,?,?,?,?,?,?)", `offer-${user.id}`, id, user.id, 40, "Могу покрасить завтра.", "Завтра", new Date().toISOString());
+    const events: [string, string | undefined][] = [];
+    f.store.subscribeNotifications((userId, _text, _href, _id, eventType) => events.push([userId, eventType]));
+    const refused = () => f.store.all<{ userId: string; text: string; href: string }>(
+      "SELECT userId,text,href FROM notifications WHERE text LIKE '%выбрали другого исполнителя%'").map((item) => ({ ...item }));
+
+    await customer.post(`/api/offers/offer-${chosen[0].id}/accept`).send({}).expect(201);
+    assert.deepEqual(refused(), []);
+    await customer.post(`/api/offers/offer-${chosen[1].id}/accept`).send({}).expect(201);
+    assert.deepEqual(refused(), [{
+      userId: waitingUser, text: "По заявке «Покрасить забор» выбрали другого исполнителя.", href: `/requests/${id}`,
+    }]);
+    assert.deepEqual(events.filter(([, type]) => type === "executor_not_selected"), [[waitingUser, "executor_not_selected"]]);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("PM-96 keeps recruitment open until all requested performers are selected and supports early close", async () => {
   const f = fixture();
   try {
