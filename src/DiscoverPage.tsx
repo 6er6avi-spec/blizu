@@ -42,6 +42,7 @@ import type { CreateAction } from "./App";
 import { useAvailableListings } from "./available-listings";
 import { AdriaticLight } from "./components/AdriaticLight";
 import { MobileSearchPrompt } from "./components/MobileSearchPrompt";
+import { ONLINE } from "../shared/service-area";
 import { SearchCityPicker } from "./components/SearchCityPicker";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
 import { listingCity, listingPrice } from "./listing-format";
@@ -142,7 +143,9 @@ export function DiscoverPage({
   const [params, setParams] = useSearchParams();
   const cities = catalogCities(params);
   const selectedCities = cities.join(",");
-  const city = cities.length === 1 ? cities[0] : allMontenegro;
+  // В заявке нужен город, поэтому «Онлайн» в неё не подставляем.
+  const requestCities = cities.filter((item) => item !== ONLINE);
+  const city = requestCities.length === 1 ? requestCities[0] : allMontenegro;
   const citySummary = cities.length
     ? cities.map((item) => cityName(item, language)).join(", ")
     : t.everywhere;
@@ -234,10 +237,10 @@ export function DiscoverPage({
     refetchIntervalInBackground: false,
   });
   const requests = useQuery({
-    queryKey: ["discovery-requests", selectedCities],
+    queryKey: ["discovery-requests", requestCities.join(",")],
     queryFn: () =>
       api<{ items: ServiceRequest[] }>(
-        `/requests?${new URLSearchParams({ cities: selectedCities })}`,
+        `/requests?${new URLSearchParams({ cities: requestCities.join(",") })}`,
       ),
   });
   const update = (values: Record<string, string>) =>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, MapPin } from "lucide-react";
 import { useI18n } from "../lib";
-import { cityName, localCities } from "../market-copy";
+import { cityName, searchAreas } from "../market-copy";
 
 const selectedLabel = { ru: "Выбрано", en: "Selected", me: "Odabrano" };
 
@@ -88,7 +88,7 @@ export function SearchCityPicker({
               />
               <span>{t.everywhere}</span>
             </label>
-            {localCities.map((city) => (
+            {searchAreas.map((city) => (
               <label className="city-picker-option" key={city}>
                 <input
                   type="checkbox"

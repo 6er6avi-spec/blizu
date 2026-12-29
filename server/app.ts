@@ -59,7 +59,7 @@ import {
 import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData, type TelegramIdentity } from "./social-auth.js";
 import { registerClientErrors, registerRequestLog } from "./request-log.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
-import { expandServiceArea } from "../shared/service-area.js";
+import { ONLINE, expandServiceArea } from "../shared/service-area.js";
 import { markConversationActive } from "./conversation-presence.js";
 import { registerMessengerInterestRoutes } from "./messenger-interest.js";
 import { registerListingDescriptionRoute } from "./perplexity-listing.js";
@@ -76,17 +76,20 @@ const category = z.enum(
 );
 const city = z.enum(CITIES);
 const serviceAreaType = z.enum(["selected", "coast", "country"]).default("selected");
-const serviceCities = z.preprocess((value) => {
+const listingCity = z.enum([...CITIES, ONLINE]);
+const jsonList = (value: unknown) => {
   if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
   return value;
-}, z.array(city).max(CITIES.length).default([]));
+};
+const serviceCities = z.preprocess(jsonList, z.array(city).max(CITIES.length).default([]));
+const listingServiceCities = z.preprocess(jsonList, z.array(listingCity).max(CITIES.length).default([]));
 const cityList = z
   .string()
   .max(240)
   .transform((value) => [...new Set(value.split(",").filter(Boolean))])
   .pipe(
     z
-      .array(city)
+      .array(listingCity)
       .max(CITIES.length)
       .refine((items) => !items.includes("Вся Черногория")),
   )
@@ -121,9 +124,9 @@ const listingFields = z.object({
   title: text(5, 120),
   description: text(20, 5000),
   category,
-  city,
-  serviceAreaType,
-  serviceCities,
+  city: listingCity,
+  serviceAreaType: z.enum(["selected", "coast", "country", "online"]).default("selected"),
+  serviceCities: listingServiceCities,
   unit: text(1, 40),
   telegram: telegramUsername.default(""),
   viber: viberNumber.default(""),
@@ -1219,12 +1222,15 @@ export function createApp(options: AppOptions = {}) {
       where.push("l.category=?");
       params.push(input.category);
     }
-    if (input.cities?.length) {
-      where.push(`(l.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
-      params.push(...input.cities, ...input.cities);
-    } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("(l.city=? OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city=?))");
-      params.push(input.city, input.city);
+    const cities = input.cities?.length
+      ? input.cities
+      : input.city && input.city !== "Вся Черногория" ? [input.city] : [];
+    if (cities.length) {
+      // Онлайн-услуга доступна из любого города, поэтому подходит к любому выбору.
+      const areas = [...new Set([...cities, ONLINE])];
+      const marks = areas.map(() => "?").join(",");
+      where.push(`(l.city IN (${marks}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${marks})))`);
+      params.push(...areas, ...areas);
     }
     const search = input.q?.trim();
     if (search) {
@@ -1690,7 +1696,7 @@ export function createApp(options: AppOptions = {}) {
       );
       for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
         store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
-      const requestedCities = expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]);
+      const requestedCities = [...expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]), ONLINE];
       const providers = store.all<{ id: string }>(
         `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id
          WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%'

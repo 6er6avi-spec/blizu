@@ -63,6 +63,7 @@ import { ReportModal, type ReportTarget } from "./components/ReportButton";
 import { CityPicker } from "./components/CityPicker";
 import { DesktopNavigation } from "./components/DesktopNavigation";
 
+import { ONLINE } from "../shared/service-area";
 import { catalogCities, orderHelpPath } from "./market-copy";
 
 const DiscoverPage = lazy(() => import("./DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
@@ -448,7 +449,9 @@ export default function App() {
               summary={
                 activeCatalogCities.length > 1
                   ? `${tr("Выбрано")} ${activeCatalogCities.length}`
-                  : undefined
+                  : activeCatalogCities[0] === ONLINE
+                    ? tr(ONLINE)
+                    : undefined
               }
               onChange={setCity}
             />

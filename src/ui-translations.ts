@@ -10,6 +10,8 @@ const translated = `
 Зона обслуживания|Service area|Područje pružanja usluga
 Выбрать города|Choose cities|Izaberite gradove
 Всё побережье|The entire coast|Cijela obala
+Онлайн|Online|Online
+Услуга на расстоянии. Объявление найдут в любом городе.|A remote service. The listing appears in searches for any city.|Usluga na daljinu. Oglas se prikazuje u pretrazi za svaki grad.
 Услуга доступна по всей Черногории.|Service is available throughout Montenegro.|Usluga je dostupna širom Crne Gore.
 В зону автоматически включены города и населённые пункты побережья.|Coastal cities and towns are included automatically.|Primorski gradovi i naselja su automatski uključeni.
 Можно выбрать несколько городов.|You can select multiple cities.|Možete izabrati više gradova.
