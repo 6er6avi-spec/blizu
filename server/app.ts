@@ -2108,17 +2108,22 @@ export function createApp(options: AppOptions = {}) {
             in_transit: ["arrived"],
             arrived: ["completed"],
           }
-        : { confirmed: ["in_progress"], in_progress: ["completed"] };
+        : { confirmed: ["completed"], in_progress: ["completed"] };
     if (!allowed[order.status]?.includes(input.status))
       throw new HttpError(
         409,
         "Такой переход статуса недоступен. Обновите страницу.",
       );
-    if (input.status === "completed" ? !customer : !provider)
+    const serviceCompletion = order.kind === "service" && input.status === "completed";
+    if (input.status === "completed"
+      ? serviceCompletion ? !(customer || provider) : !customer
+      : !provider)
       throw new HttpError(
         403,
         input.status === "completed"
-          ? "Получение подтверждает заказчик."
+          ? serviceCompletion
+            ? "Завершение сделки доступно только её участникам."
+            : "Получение подтверждает заказчик."
           : "Этот статус обновляет исполнитель.",
       );
     store.transaction(() => {
