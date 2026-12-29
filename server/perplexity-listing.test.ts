@@ -5,6 +5,7 @@ import request from "supertest";
 import {
   extractPerplexityOutputText,
   listingDescriptionPrompt,
+  listingImprovementPrompt,
   registerListingDescriptionRoute,
 } from "./perplexity-listing.js";
 
@@ -88,4 +89,28 @@ test("listing description route uses fast effort and returns the generated draft
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("listing prompt does not include a city when none was selected", () => {
+  const prompt = listingDescriptionPrompt({
+    language: "ru",
+    title: "Ремонт кондиционеров",
+    description: "Обслуживаю бытовые кондиционеры.",
+    category: "repair",
+    city: "",
+    price: "",
+    unit: "услуга",
+  });
+  assert.doesNotMatch(prompt, /City\\/service area:/);
+  assert.match(prompt, /not specified/);
+});
+
+test("listing improvement prompt preserves facts and forbids invented details", () => {
+  const prompt = listingImprovementPrompt({
+    language: "ru",
+    text: "Ремонт кондиционеров делаю быстро.",
+  });
+  assert.match(prompt, /Ремонт кондиционеров делаю быстро/);
+  assert.match(prompt, /Do not add or infer a city, price/);
+  assert.match(prompt, /Correct spelling, grammar/);
 });
