@@ -660,7 +660,7 @@ test("blocked account can use verified email-code session for appeal only", asyn
     await agent.post("/api/auth/appeals").send({
       description: "Повторно прошу проверить блокировку моего аккаунта.",
     }).expect(409);
-    await agent.get("/api/auth/me").expect(200).expect(({ body }) => assert.equal(body.user, null));
+    assert.equal((await agent.get("/api/auth/me").expect(200)).body.user, null);
     await agent.get("/api/dashboard").expect(401);
     await agent.get("/api/listings").expect(200);
     await agent.post("/api/auth/logout").send({}).expect(200);
