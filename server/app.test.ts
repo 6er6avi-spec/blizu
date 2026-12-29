@@ -145,7 +145,7 @@ test("providers can upload multiple photos when creating a listing", async () =>
 test("charter acceptance is required before member API access and is versioned", async () => {
   const f = fixture(true, true, undefined, true);
   f.store.run(
-    "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
     "charter-private-request",
     "demo-customer",
     "Private request",
