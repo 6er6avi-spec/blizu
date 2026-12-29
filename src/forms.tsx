@@ -879,6 +879,7 @@ export function CreateModal({
         {kind === "listing" && (
           <div className="form-stack">
             {aiStatus.data?.listingAiEnabled ? (
+              <>
               <button
                 type="button"
                 className="button secondary full"
@@ -974,6 +975,7 @@ export function CreateModal({
               >
                 {aiBusy ? tr("ИИ улучшает текст…") : tr("Улучшить объявление с помощью AI")}
               </button>
+              </>
             ) : (
               <p className="form-hint">
                 {tr("ИИ-помощник пока не подключён на сервере. Можно заполнить описание самостоятельно.")}
