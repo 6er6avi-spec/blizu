@@ -159,7 +159,7 @@ export function checkPm104Timeouts(store: Store, at = new Date()) {
         const listing = store.get<{ title: string }>("SELECT title FROM listings WHERE id=?", timer.listingId);
         store.notify(
           timer.providerId,
-          `Объявление «${listing?.title ?? "Ваше объявление"}» приостановлено после ${count} пропусков ответа за 30 дней. Ответьте клиенту, чтобы вернуть его на витрину.`,
+          `Объявление «${listing?.title ?? "Ваше объявление"}» приостановлено после ${count} пропусков ответа за 30 дней. Возобновите объявление в разделе «Мои объявления», когда будете готовы принимать заказы.`,
           `/dashboard/messages/${timer.conversationId}`,
         );
       }
