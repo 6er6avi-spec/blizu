@@ -101,7 +101,7 @@ test("listing prompt does not include a city when none was selected", () => {
     price: "",
     unit: "услуга",
   });
-  assert.doesNotMatch(prompt, /City\\/service area:/);
+  assert.doesNotMatch(prompt, /City\/service area:/);
   assert.match(prompt, /not specified/);
 });
 
@@ -113,4 +113,31 @@ test("listing improvement prompt preserves facts and forbids invented details", 
   assert.match(prompt, /Ремонт кондиционеров делаю быстро/);
   assert.match(prompt, /Do not add or infer a city, price/);
   assert.match(prompt, /Correct spelling, grammar/);
+});
+
+test("listing improvement route returns revised text using the fast Perplexity request", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentBody: Record<string, unknown> | undefined;
+  globalThis.fetch = async (_input, init) => {
+    sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(
+      JSON.stringify({ output_text: "Профессионально выполняю ремонт бытовых кондиционеров." }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+  try {
+    const app = express();
+    app.use(express.json());
+    registerListingDescriptionRoute(app, "test-perplexity-key", (_req, _res, next) => next());
+    const response = await request(app)
+      .post("/api/listings/ai-improve")
+      .send({ language: "ru", text: "Ремонт кондиционеров делаю быстро и качественно." })
+      .expect(200);
+    assert.equal(response.body.description, "Профессионально выполняю ремонт бытовых кондиционеров.");
+    assert.equal(sentBody?.effort, "fast");
+    assert.deepEqual(sentBody?.tools, []);
+    assert.match(String((sentBody as { input?: unknown })?.input), /Do not add or infer a city, price/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
