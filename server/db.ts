@@ -159,6 +159,7 @@ export class Store {
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS account_restrictions (userId TEXT PRIMARY KEY REFERENCES users(id), operatorId TEXT NOT NULL REFERENCES users(id), reason TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS listing_withdrawals (listingId TEXT PRIMARY KEY REFERENCES listings(id) ON DELETE CASCADE, withdrawnAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS listing_moderation (listingId TEXT PRIMARY KEY REFERENCES listings(id), operatorId TEXT NOT NULL REFERENCES users(id), reason TEXT NOT NULL, createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS reports (
         id TEXT PRIMARY KEY, targetType TEXT NOT NULL CHECK(targetType IN ('listing','user')), targetId TEXT NOT NULL,

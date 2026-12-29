@@ -30,6 +30,7 @@ import { Link, useLocation } from "react-router-dom";
 import type { Listing } from "../../shared/types";
 import { LinkifiedText } from "./LinkifiedText";
 import { date, euro, useI18n } from "../lib";
+import { ListingWithdrawButton } from "./ListingWithdrawButton";
 const ParticleScene = lazy(() => import("./Particles"));
 import { BrandIllustration, type IllustrationKind } from "./BrandIllustration";
 import { listingAuthor, listingCity } from "../listing-format";
@@ -364,9 +365,9 @@ export function ListingCard({
             </time>
           )}
         </div>
-        {listing.hidden && (
+        {(listing.hidden || listing.withdrawn) && (
           <span className="listing-moderation-label">
-            {tr("Скрыто оператором")}
+            {listing.hidden ? tr("Скрыто оператором") : tr("Снято с витрины")}
           </span>
         )}
         <div className="provider-line">
@@ -417,6 +418,9 @@ export function ListingCard({
           >
             <Pencil size={15} /> {tr("Редактировать")}
           </Link>
+        )}
+        {editable && (
+          <ListingWithdrawButton listing={listing} className="listing-open listing-card-withdraw" />
         )}
         {onCompare && (
           <button

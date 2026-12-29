@@ -12,6 +12,7 @@ import {
   moderateUser,
   operatorAccessSql,
   VISIBLE_LISTING_SQL,
+  WITHDRAWN_LISTING_SQL,
 } from "./moderation.js";
 import { AUDIT_ACTIONS, REPORT_CATEGORIES } from "../shared/operator.js";
 import { attachListingSources } from "./listing-sources.js";
@@ -35,6 +36,7 @@ const usersSql = `SELECT u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.
 const listingsSql = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,
   EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,
   COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason,
+  ${WITHDRAWN_LISTING_SQL} withdrawn,
   EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id) ownerBlocked FROM listings l JOIN users u ON u.id=l.providerId`;
 const reportsSql = `SELECT r.*,u.name reporterName,op.name resolvedByName,
   CASE WHEN r.targetType='listing' THEN l.title ELSE target.name END targetLabel
@@ -245,6 +247,7 @@ export function registerOperatorRoutes(
         providerVerified: !!l.providerVerified,
         hidden: !!l.hidden,
         ownerBlocked: !!l.ownerBlocked,
+        withdrawn: !!l.withdrawn,
       }));
     res.json({
       items: attachListingSources(store, items),
