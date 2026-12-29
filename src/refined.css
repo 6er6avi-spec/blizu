@@ -1023,6 +1023,29 @@
 .workspace-listings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.workspace-listing-item {
+  min-width: 0;
+}
+.workspace-listing-paused {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.workspace-listing-paused p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.workspace-listing-paused .button {
+  justify-self: start;
+}
+
 .workspace-incident-list {
   list-style: none;
   padding: 0;
