@@ -1,7 +1,7 @@
 import { useUiText } from "./lib";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -31,7 +31,7 @@ import {
   type ServiceRequest,
   type User,
 } from "../shared/types";
-import { api, date, euro, plural, useAuth, useI18n } from "./lib";
+import { api, date, euro, json, plural, useAuth, useI18n, useToast } from "./lib";
 import { Empty, ErrorState, ListingCard, Loading } from "./components/ui";
 import { RequestCard } from "./pages";
 import type { CreateAction } from "./App";
@@ -338,6 +338,18 @@ export function DashboardPage({
   const tr = useUiText();
   const { user, loading } = useAuth();
   const query = useWorkspace(user);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const resumeListing = useMutation({
+    mutationFn: (listingId: string) =>
+      api("/listings/" + listingId + "/resume", { method: "POST", body: json({}) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      toast(tr("Объявление снова на витрине. Можно принимать новые заказы."));
+    },
+    onError: (error: Error) => toast(tr(error.message)),
+  });
   const [params, setParams] = useSearchParams();
   const available = [
     "overview",
@@ -624,7 +636,21 @@ export function DashboardPage({
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
               {data.listings.map((item) => (
-                <ListingCard key={item.id} listing={item} editable />
+                <div className="workspace-listing-item" key={item.id}>
+                  <ListingCard listing={item} editable />
+                  {item.responseSuspended && (
+                    <div className="workspace-listing-paused">
+                      <p>{tr("На паузе: объявление временно скрыто с витрины после пропусков ответа.")}</p>
+                      <button
+                        className="button primary"
+                        disabled={resumeListing.isPending || item.hidden}
+                        onClick={() => resumeListing.mutate(item.id)}
+                      >
+                        {tr("Возобновить объявление")}
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           ) : (

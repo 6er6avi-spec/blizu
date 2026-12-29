@@ -74,6 +74,25 @@ export function recordPm104ConversationMessage(store: Store, conversationId: str
   if (!thread || thread.kind !== "listing") return;
   const at = new Date().toISOString();
   if (authorId === thread.providerId) {
+    // A real reply means the author is back and ready to accept new requests.
+    // Clear only the response-timeout pause; moderation/account restrictions remain.
+    const suspension = store.get<{ title: string }>(
+      "SELECT l.title FROM listing_response_suspensions rs JOIN listings l ON l.id=rs.listingId WHERE rs.listingId=? AND rs.providerId=?",
+      thread.contextId,
+      thread.providerId,
+    );
+    if (suspension) {
+      store.run(
+        "DELETE FROM listing_response_suspensions WHERE listingId=? AND providerId=?",
+        thread.contextId,
+        thread.providerId,
+      );
+      store.notify(
+        thread.providerId,
+        `Объявление «${suspension.title}» снова доступно на витрине: вы ответили клиенту и возобновили приём заказов.`,
+        `/dashboard/messages/${conversationId}`,
+      );
+    }
     store.run(
       "UPDATE pm104_response_timers SET respondedAt=COALESCE(respondedAt,?) WHERE conversationId=? AND missedAt IS NULL AND dueAt>?",
       at,
@@ -123,7 +142,7 @@ export function checkPm104Timeouts(store: Store, at = new Date()) {
       if (count < 3) {
         store.notify(
           timer.providerId,
-          `PM-104: Вы пропустили срок ответа на отклик. За 30 дней: ${count} из 3.`,
+          `Вы пропустили срок ответа на отклик. За 30 дней: ${count} из 3.`,
           `/dashboard/messages/${timer.conversationId}`,
         );
         return;
@@ -140,8 +159,8 @@ export function checkPm104Timeouts(store: Store, at = new Date()) {
         const listing = store.get<{ title: string }>("SELECT title FROM listings WHERE id=?", timer.listingId);
         store.notify(
           timer.providerId,
-          `PM-104: Объявление «${listing?.title ?? "Ваше объявление"}» снято после ${count} пропусков ответа за 30 дней.`,
-          "/dashboard/listings",
+          `Объявление «${listing?.title ?? "Ваше объявление"}» приостановлено после ${count} пропусков ответа за 30 дней. Возобновите объявление в разделе «Мои объявления», когда будете готовы принимать заказы.`,
+          `/dashboard/messages/${timer.conversationId}`,
         );
       }
     });
@@ -169,7 +188,7 @@ export function attachPm104NotificationChannels(
     : undefined;
 
   return store.subscribeNotifications((userId, text, href) => {
-    if (!text.startsWith("PM-104:")) return;
+    if (!/^(Вы пропустили срок ответа на отклик|Объявление «.*» (?:приостановлено после|снова доступно на витрине:))/.test(text)) return;
     const user = store.get<{ email: string; name: string; verified: number }>(
       "SELECT email,name,verified FROM users WHERE id=?",
       userId,

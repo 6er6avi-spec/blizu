@@ -60,6 +60,10 @@ test("PM-104 suspends the listing associated with the third missed response in 3
     assert.equal(checkPm104Timeouts(store, at), 3);
     assert.equal(store.get<{ count: number }>("SELECT COUNT(*) count FROM pm104_response_timers WHERE providerId='provider' AND missedAt IS NOT NULL")?.count, 3);
     assert.equal(store.get<{ listingId: string }>("SELECT listingId FROM listing_response_suspensions WHERE providerId='provider'")?.listingId, "l3");
+    // When the author returns and replies in the old conversation, the timeout
+    // pause is lifted. Other moderation/account restrictions are independent.
+    recordPm104ConversationMessage(store, "c3", "provider");
+    assert.equal(store.get<{ count: number }>("SELECT COUNT(*) count FROM listing_response_suspensions WHERE listingId='l3'")?.count, 0);
   } finally {
     store.close();
   }
