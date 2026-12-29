@@ -644,7 +644,14 @@ export function createApp(options: AppOptions = {}) {
     if (linked) {
       void linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
       const restriction = store.get<{ reason: string }>("SELECT reason FROM account_restrictions WHERE userId=?", linked.userId);
-      if (restriction) return { blocked: true, reason: startAppealSession(res, linked.userId) };
+      if (restriction) {
+        const reason = startAppealSession(res, linked.userId);
+        const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
+          "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
+          linked.userId, linked.userId,
+        );
+        return { blocked: true, reason, appeal };
+      }
       return { user: startSession(res, linked.userId) };
     }
     const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
