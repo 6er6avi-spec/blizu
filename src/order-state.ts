@@ -1,7 +1,7 @@
 import type { Order, OrderStatus } from "../shared/types";
 
 export const ORDER_STEPS = {
-  service: ["confirmed", "in_progress", "completed"],
+  service: ["confirmed", "completed"],
   delivery: ["confirmed", "in_progress", "in_transit", "arrived", "completed"],
 } satisfies Record<Order["kind"], OrderStatus[]>;
 
