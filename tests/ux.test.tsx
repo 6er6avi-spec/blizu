@@ -1177,7 +1177,7 @@ test("orders restore filters from a link, search real orders, sort prices and re
   );
   assert.ok(screen.getByRole("heading", { name: "Уборка квартиры" }));
   assert.ok(
-    screen.getByRole("img", { name: "Услуга: Завершён. Этап 3 из 3." }),
+    screen.getByRole("img", { name: "Услуга: Завершён. Этап 2 из 2." }),
   );
 });
 
@@ -1438,7 +1438,7 @@ test("a buyer offers a deal from a listing and the author confirms it in the cha
   mount(`/dashboard/messages/${conversationId}`);
   fireEvent.click(await screen.findByRole("button", { name: "Подтвердить сделку" }));
   fireEvent.click(await screen.findByRole("link", { name: "Открыть сделку" }));
-  await screen.findByRole("button", { name: /Начать работу/ });
+  await screen.findByRole("button", { name: /Отметить выполнение/ });
 });
 
 test("personal workspace links to the order list and shows listings", async () => {
