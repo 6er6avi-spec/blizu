@@ -21,6 +21,8 @@ import { AuthProviders } from "./components/AuthProviders";
 import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
 import { categoryName, cityName } from "./market-copy";
 import type { RequestDraft } from "../shared/assistant-stream";
+import { maxListingPhotos } from "../shared/listing-edit";
+import { prepareListingPhotos, validateListingPhotos } from "./listing-photos";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -582,6 +584,7 @@ export function CreateModal({
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
   const [listingPhotos, setListingPhotos] = useState<File[]>([]);
+  const [listingPhotoError, setListingPhotoError] = useState("");
   const [listingStep, setListingStep] = useState(0);
   const [draftRevision, setDraftRevision] = useState(0);
   const [aiBusy, setAiBusy] = useState(false);
@@ -632,7 +635,8 @@ export function CreateModal({
         }
         const payload = new FormData();
         payload.append("data", JSON.stringify(listing));
-        for (const photo of listingPhotos) payload.append("photos", photo);
+        const preparedPhotos = await prepareListingPhotos(listingPhotos);
+        for (const photo of preparedPhotos) payload.append("photos", photo, photo.name);
         return api<{ id: string }>("/listings", {
           method: "POST",
           body: payload,
@@ -1009,17 +1013,29 @@ export function CreateModal({
               multiple
               onChange={(event) => {
                 const selected = Array.from(event.target.files ?? []);
-                setListingPhotos((current) => [...current, ...selected].slice(0, 12));
                 event.target.value = "";
+                if (!selected.length) return;
+                const validationError = validateListingPhotos(selected);
+                if (validationError) {
+                  setListingPhotoError(validationError);
+                  return;
+                }
+                if (listingPhotos.length + selected.length > maxListingPhotos) {
+                  setListingPhotoError(tr("Можно добавить не больше {0} фотографий.", maxListingPhotos));
+                  return;
+                }
+                setListingPhotos((current) => [...current, ...selected]);
+                setListingPhotoError("");
               }}
             />
+            <FormError message={listingPhotoError} />
             {listingPhotos.map((photo, index) => (
               <p className="form-hint" key={`${photo.name}-${photo.lastModified}-${index}`}>
                 {photo.name} · {Math.ceil(photo.size / 1024)} КБ
                 <button
                   type="button"
                   className="button secondary"
-                  onClick={() => setListingPhotos((current) => current.filter((_, i) => i !== index))}
+                  onClick={() => { setListingPhotos((current) => current.filter((_, i) => i !== index)); setListingPhotoError(""); }}
                 >
                   {tr("Убрать фото")}
                 </button>
