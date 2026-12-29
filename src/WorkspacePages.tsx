@@ -223,7 +223,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
           </small>
         </div>
         <div className="workspace-order-price">
-          <strong>{euro(order.price)}</strong>
+          <strong>{order.price ? euro(order.price) : tr("Без оплаты")}</strong>
           <span>
             {tr("Заказ от")} {date(order.createdAt)}
           </span>

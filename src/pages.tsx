@@ -1385,11 +1385,13 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <span className="section-kicker">
               {tr("СОГЛАСОВАННАЯ СТОИМОСТЬ")}
             </span>
-            <div className="big-price">{euro(order.price)}</div>
-            <div className="payment-note">
-              <Handshake size={18} />
-              <span>{tr("Наличными при личной встрече")}</span>
-            </div>
+            <div className="big-price">{order.price ? euro(order.price) : tr("Без оплаты")}</div>
+            {order.price > 0 && (
+              <div className="payment-note">
+                <Handshake size={18} />
+                <span>{tr("Наличными при личной встрече")}</span>
+              </div>
+            )}
             <div className="price-divider" />
             <h3>{tr("Ваши контакты")}</h3>
             <div className="contact-block">

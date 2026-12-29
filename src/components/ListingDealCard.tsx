@@ -38,7 +38,7 @@ export function ListingDealCard({ deal, userId }: { deal: ListingDeal; userId: s
       <strong>{tr("Предложение сделки")}</strong>
       <p className="preserve-lines">{deal.description}</p>
       <dl>
-        <div><dt>{tr("Цена")}</dt><dd>{euro(deal.price)}</dd></div>
+        <div><dt>{tr("Цена")}</dt><dd>{deal.price ? euro(deal.price) : tr("Без оплаты")}</dd></div>
         <div><dt>{tr("Срок")}</dt><dd>{deal.eta}</dd></div>
       </dl>
       <p className={`deal-card-status is-${deal.status}`}>{tr(statusText[deal.status])}</p>

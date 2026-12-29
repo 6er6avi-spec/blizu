@@ -1078,7 +1078,7 @@ test("a deal offered from a listing becomes an order once the author confirms it
     const terms = { description: "Повесить три полки и карниз", price: 45.5, eta: "Завтра после 14:00" };
     await request(f.app).post("/api/listings/l-repair/deals").send(terms).expect(401);
     await author.post("/api/listings/l-repair/deals").send(terms).expect(400);
-    await buyer.post("/api/listings/l-repair/deals").send({ ...terms, price: 0 }).expect(400);
+    await buyer.post("/api/listings/l-repair/deals").send({ ...terms, price: -5 }).expect(400);
     assert.equal((await buyer.get("/api/listings/l-repair/conversation")).body.id, null, "a refused offer leaves no chat");
 
     const { id, conversationId } = (await buyer.post("/api/listings/l-repair/deals").send(terms).expect(201)).body;
@@ -1121,6 +1121,60 @@ test("a deal offered from a listing becomes an order once the author confirms it
     await buyer.post(`/api/orders/${orderId}/review`).send({ rating: 5 }).expect(201);
   } finally {
     f.cleanup();
+  }
+});
+
+test("a deal can be free of charge and the chat stops offering deals once the listing is gone", async () => {
+  const f = fixture();
+  try {
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const terms = { description: "Заберу велосипед сегодня", price: 0, eta: "Сегодня вечером" };
+    await buyer.post("/api/listings/l-repair/deals").send({ ...terms, price: -1 }).expect(400);
+    const { id, conversationId } = (await buyer.post("/api/listings/l-repair/deals").send(terms).expect(201)).body;
+    const chat = async (who: typeof buyer) => (await who.get(`/api/conversations/${conversationId}`).expect(200)).body;
+    assert.match((await chat(author)).messages[0].text, /Без оплаты/);
+    assert.equal((await chat(buyer)).canOfferDeal, false, "one offer at a time");
+    const { orderId } = (await author.post(`/api/deals/${id}/accept`).send({}).expect(201)).body;
+    const { order, events } = (await buyer.get(`/api/orders/${orderId}`).expect(200)).body;
+    assert.equal(order.price, 0);
+    assert.match(events[0].note, /Без оплаты\.$/);
+
+    assert.equal((await chat(buyer)).canOfferDeal, true);
+    assert.equal((await chat(author)).canOfferDeal, false, "the author does not offer deals on their own listing");
+    f.store.run("INSERT INTO listing_response_suspensions VALUES ('l-repair','demo-provider','Проверка',?,3)", new Date().toISOString());
+    assert.equal((await chat(buyer)).canOfferDeal, false, "the listing left the catalogue");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an older orders table is rebuilt for free deals and keeps its rows", () => {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-orders-"));
+  const path = join(dir, "blizu.sqlite");
+  let store = new Store(path);
+  try {
+    store.db.exec(`
+      PRAGMA foreign_keys=OFF;
+      DROP TABLE orders;
+      CREATE TABLE orders (
+        id TEXT PRIMARY KEY, customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
+        requestId TEXT REFERENCES requests(id), title TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL,
+        price REAL NOT NULL CHECK(price>0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+      );
+      INSERT INTO orders VALUES ('old','u1','u2',NULL,'Ремонт','service','Бар',45.5,'completed','2026-01-01','2026-01-02');
+      INSERT INTO events VALUES ('e1','old','completed','Готово','2026-01-02');
+    `);
+    const before = store.get("SELECT * FROM orders WHERE id='old'");
+    store.close();
+    store = new Store(path);
+    assert.deepEqual(store.get("SELECT * FROM orders WHERE id='old'"), before);
+    assert.equal(store.get<{ orderId: string }>("SELECT orderId FROM events WHERE id='e1'")?.orderId, "old");
+    const { sql } = store.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name='orders'")!;
+    assert.match(sql, /CHECK\(price>=0\)/);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -20,7 +20,6 @@ import { WorkspaceFrame } from "./WorkspacePages";
 type UnifiedConversation = ListingConversation & {
   kind: "listing" | "request" | "order";
   contextId: string;
-  customerId: string;
 };
 
 export function ConversationsPage({
@@ -111,7 +110,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) =>
-      api<{ thread: UnifiedConversation; messages: ListingMessage[]; deals: ListingDeal[] }>(
+      api<{ thread: UnifiedConversation; messages: ListingMessage[]; deals: ListingDeal[]; canOfferDeal: boolean }>(
         `/conversations/${id}`,
         { signal },
       ),
@@ -154,10 +153,6 @@ function ThreadView({ id, user }: { id: string; user: User }) {
     },
   });
   const dealFor = (messageId: string) => query.data?.deals.find((deal) => deal.messageId === messageId);
-  const canProposeDeal =
-    query.data?.thread.kind === "listing" &&
-    query.data.thread.customerId === user.id &&
-    !query.data.deals.some((deal) => deal.status === "pending");
   return (
     <>
       <Link to="/dashboard/messages" className="back-link">
@@ -184,7 +179,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
                 {query.data.thread.listingTitle} <ArrowUpRight size={14} />
               </Link>
             </div>
-            {canProposeDeal && (
+            {query.data.canOfferDeal && (
               <button type="button" className="button secondary" onClick={() => setDealOpen(true)}>
                 <Handshake size={16} aria-hidden="true" /> {tr("Предложить сделку")}
               </button>

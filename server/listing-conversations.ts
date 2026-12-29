@@ -72,12 +72,14 @@ export function registerConversationRoutes(
     void sendTelegramConversationMessage(store, telegramBotToken, recipient, id, thread.id, text);
     return id;
   };
+  /** Объявление, автору которого можно написать: оно видно в каталоге и не перенесено из Telegram. */
+  const openListing = (listingId: string) => store.get<{id:string;providerId:string}>(
+    `SELECT l.id,l.providerId FROM listings l JOIN users u ON u.id=l.providerId
+     WHERE l.id=? AND ${publicListings} AND NOT EXISTS(SELECT 1 FROM listing_sources WHERE listingId=l.id)`,
+    listingId,
+  );
   const openThread = (listingId: string, userId: string) => {
-    const listing=store.get<{id:string;providerId:string}>(
-      `SELECT l.id,l.providerId FROM listings l JOIN users u ON u.id=l.providerId
-       WHERE l.id=? AND ${publicListings} AND NOT EXISTS(SELECT 1 FROM listing_sources WHERE listingId=l.id)`,
-      listingId,
-    );
+    const listing=openListing(listingId);
     if(!listing) throw new HttpError(404,"Предложение не найдено.");
     if(listing.providerId===userId) throw new HttpError(400,"Это ваше объявление.");
     const existing=store.get<{id:string}>(
@@ -155,7 +157,9 @@ export function registerConversationRoutes(
       `SELECT id,listingId,conversationId,messageId,customerId,providerId,description,price,eta,status,orderId
        FROM listing_deals WHERE conversationId=? ORDER BY createdAt,id`,id,
     );
-    res.json({thread,messages,deals});
+    const pending=deals.some((deal)=>deal.status==="pending");
+    const canOfferDeal=thread.customerId===userId&&!pending&&!!openListing(thread.listingId);
+    res.json({thread,messages,deals,canOfferDeal});
   });
   app.post("/api/conversations/:id/messages",requireUser,(req:AuthRequest,res,next)=>{
     receiveConversationImage(req,res,async (error)=>{

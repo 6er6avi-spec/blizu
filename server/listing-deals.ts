@@ -13,7 +13,8 @@ type Guard = (req: AuthRequest, res: Response, next: NextFunction) => void;
 
 const dealInput = z.object({
   description: z.string().trim().min(10).max(1500),
-  price: z.number().finite().positive().max(1_000_000),
+  // 0 — без оплаты: вещь отдают даром или меняют.
+  price: z.number().finite().min(0).max(1_000_000),
   eta: z.string().trim().min(3).max(120),
 });
 
@@ -34,7 +35,7 @@ export function registerListingDealRoutes(
       customerId TEXT NOT NULL REFERENCES users(id),
       providerId TEXT NOT NULL REFERENCES users(id),
       description TEXT NOT NULL,
-      price REAL NOT NULL CHECK(price>0),
+      price REAL NOT NULL CHECK(price>=0),
       eta TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','declined','withdrawn')),
       orderId TEXT UNIQUE REFERENCES orders(id),
@@ -76,7 +77,7 @@ export function registerListingDealRoutes(
         throw new HttpError(409, "Вы уже предложили сделку. Дождитесь ответа автора или отзовите предложение.");
       const messageId = chat.writeMessage(
         thread, userId,
-        `Предлагаю сделку. ${input.description}\nЦена: ${input.price} €\nСрок: ${input.eta}`,
+        `Предлагаю сделку. ${input.description}\n${input.price ? `Цена: ${input.price} €` : "Без оплаты"}\nСрок: ${input.eta}`,
         `Вам предлагают сделку: ${thread.listingTitle}`,
       );
       const id = randomUUID();
@@ -105,7 +106,7 @@ export function registerListingDealRoutes(
       store.run("INSERT INTO conversation_contexts VALUES (?,'order',?)", deal.conversationId, orderId);
       store.run("INSERT INTO conversation_orders VALUES (?,?,?)", orderId, deal.conversationId, at);
       store.event(orderId, "confirmed",
-        `Условия согласованы. ${deal.eta}. ${deal.description} Оплата между сторонами, наличными при встрече.`);
+        `Условия согласованы. ${deal.eta}. ${deal.description} ${deal.price ? "Оплата между сторонами, наличными при встрече." : "Без оплаты."}`);
       store.notify(deal.customerId, `Автор подтвердил сделку: ${deal.title}`, `/orders/${orderId}`, "deal_status");
     });
     res.status(201).json({ orderId });

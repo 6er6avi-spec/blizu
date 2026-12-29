@@ -48,8 +48,8 @@ export function ListingDealForm({
             placeholder={tr("Опишите задачу и что должно получиться")} />
         </Field>
         <Field label={tr("Ваша цена, €")}>
-          <input name="price" type="number" inputMode="decimal" required min={1} max={1000000} step="0.01"
-            defaultValue={listing.price || ""} />
+          <input name="price" type="number" inputMode="decimal" required min={0} max={1000000} step="0.01"
+            defaultValue={listing.price} placeholder={tr("0, если без оплаты")} />
         </Field>
         <Field label={tr("Срок")}>
           <input name="eta" required minLength={3} maxLength={120} placeholder={tr("Например, завтра после 14:00")} />
