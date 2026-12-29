@@ -49,6 +49,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
+import { closeRequest, requestUpdate, updateRequest } from "./request-author.js";
 import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
 import {
   createTelegramLoginUrl,
@@ -1813,12 +1814,13 @@ export function createApp(options: AppOptions = {}) {
     },
   );
   app.post("/api/requests/:id/close", requireUser, (req: AuthRequest, res) => {
-    const item = store.get<{ id: string; customerId: string; status: string }>("SELECT id,customerId,status FROM requests WHERE id=?", String(req.params.id));
-    if (!item) throw new HttpError(404, "Заявка не найдена.");
-    if (item.customerId !== req.user!.id) throw new HttpError(403, "Закрыть набор может только автор заявки.");
-    if (item.status !== "open") throw new HttpError(409, "Набор уже закрыт.");
-    store.run("UPDATE requests SET status='closed' WHERE id=? AND status='open'", item.id);
+    closeRequest(store, String(req.params.id), req.user!.id);
     res.json({ ok: true });
+  });
+  app.patch("/api/requests/:id", requireUser, (req: AuthRequest, res) => {
+    const id = String(req.params.id);
+    updateRequest(store, id, req.user!.id, requestUpdate.parse(req.body));
+    res.json({ id });
   });
   app.post("/api/offers/:id/accept", requireUser, (req: AuthRequest, res) => {
     const offer = store.get<Offer>(

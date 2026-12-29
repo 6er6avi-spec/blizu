@@ -1620,6 +1620,64 @@ test("PM-96 keeps recruitment open until all requested performers are selected a
   }
 });
 
+test("an author edits an open request and closes it, notifying only people still waiting", async () => {
+  const f = fixture();
+  try {
+    const customer = await login(f.app, "customer"), provider = await login(f.app, "provider");
+    const id = (await customer.post("/api/requests").send({
+      title: "Повесить две полки", description: "Нужно повесить две полки на бетонную стену.",
+      category: "repair", city: "Бар", budget: 50, kind: "service", requestedPerformers: 2,
+    }).expect(201)).body.id as string;
+    const edit = {
+      title: "Повесить три полки", description: "Нужно повесить три полки, дрель есть.",
+      budget: 70, serviceAreaType: "selected", serviceCities: ["Будва", "Котор"],
+    };
+    const patch = (agent: typeof customer, body: object) => agent.patch(`/api/requests/${id}`).send(body);
+    const listed = async (city: string) => (await request(f.app).get(`/api/requests?city=${encodeURIComponent(city)}`).expect(200))
+      .body.items.some((item: { id: string }) => item.id === id);
+
+    await patch(request.agent(f.app), edit).expect(401);
+    await patch(provider, edit).expect(403);
+    await patch(customer, { ...edit, title: "Нет" }).expect(400);
+    await patch(customer, { ...edit, budget: -1 }).expect(400);
+    await patch(customer, { ...edit, serviceCities: [] }).expect(400);
+    await patch(customer, { ...edit, status: "closed" }).expect(400);
+    assert.equal(await listed("Бар"), true);
+
+    await patch(customer, edit).expect(200);
+    const shown = (await provider.get(`/api/requests/${id}`).expect(200)).body.item;
+    assert.deepEqual(
+      [shown.title, shown.description, shown.budget, shown.city, [...shown.serviceCities].sort(), shown.requestedPerformers, shown.status],
+      [edit.title, edit.description, 70, "Будва", ["Будва", "Котор"], 2, "open"],
+    );
+    assert.equal(await listed("Бар"), false);
+    assert.equal(await listed("Котор"), true);
+
+    const offer = await provider.post(`/api/requests/${id}/offers`).send({
+      price: 60, message: "Готов повесить полки завтра.", eta: "Завтра",
+    }).expect(201);
+    await customer.post(`/api/offers/${offer.body.id}/accept`).send({}).expect(201);
+    f.store.run("INSERT INTO offers VALUES (?,?,?,?,?,?,?)", "pm90-waiting", id, "demo-elena", 65, "Тоже могу помочь.", "Завтра", new Date().toISOString());
+    const notices = (userId: string, start = "Автор закрыл заявку") => f.store.all<{ href: string }>(
+      "SELECT href FROM notifications WHERE userId=? AND text LIKE ?", userId, `${start}%`);
+    const chosen = (await provider.get("/api/auth/me").expect(200)).body.user.id;
+
+    await patch(customer, { ...edit, budget: 80 }).expect(200);
+    assert.equal(notices("demo-elena", "Автор изменил заявку").length, 1);
+    assert.equal(notices(chosen, "Автор изменил заявку").length, 0);
+
+    await provider.post(`/api/requests/${id}/close`).send({}).expect(403);
+    await customer.post(`/api/requests/${id}/close`).send({}).expect(200);
+    await customer.post(`/api/requests/${id}/close`).send({}).expect(409);
+    await patch(customer, edit).expect(409);
+    assert.deepEqual(notices("demo-elena").map((item) => item.href), [`/requests/${id}`]);
+    assert.deepEqual(notices(chosen), []);
+    assert.equal(await listed("Котор"), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("records and server sessions survive reopening a file-backed SQLite database", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-persistence-"));
   const path = join(dir, "blizu.sqlite");
